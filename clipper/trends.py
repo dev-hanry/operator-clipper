@@ -758,7 +758,7 @@ def plan_queries(cfg, profile: dict, prev_winners: list[dict], use_ai: bool, ext
     n_max = max(2, min(30, int(getattr(tc, "max_queries", 16) or 16)))
     seeds = _dedupe_queries([clean(q, 60) for q in profile.get("seed_queries") or []])
     plans = _read_json(_p(cfg, "plans.json"), {})
-    wants_ai = str(getattr(tc, "planner", "ai")) == "ai" and use_ai
+    wants_ai = str(getattr(tc, "planner", "ai")) == "ai" and use_ai and bool(getattr(cfg.ai, "enabled", True))
     if isinstance(plans, dict) and plans.get("date") == _today():
         q = _dedupe_queries((plans.get("niches") or {}).get(niche) or [])
         if q and ((plans.get("modes") or {}).get(niche) == "ai" or not wants_ai):
@@ -1937,6 +1937,9 @@ def _run_locked(cfg, store, use_ai, apply) -> dict:
 
 
 def _ai_step(cfg, res, winners, signals, own, prev_latest, today, mode, ig=None, profile=None) -> None:
+    if not getattr(cfg.ai, "enabled", True):
+        res.update(status="skipped", summary="No-AI mode: skipped AI playbook rewrite (trends collected via seeds)")
+        return
     from . import ai
     niche = (profile or {}).get("niche")
     pb = read_playbook(cfg, niche)
@@ -1946,10 +1949,10 @@ def _ai_step(cfg, res, winners, signals, own, prev_latest, today, mode, ig=None,
     try:
         raw = ai.run_claude(_ai_cfg(cfg), prompt, raw=True)
     except Exception as e:  # noqa: BLE001
-        raise RuntimeError(f"Claude call failed: {str(e)[:200]}") from None
+        raise RuntimeError(f"AI call failed: {str(e)[:200]}") from None
     obj = parse_reply(raw)
     if obj is None:
-        res["status"], res["error"] = "rejected", "Claude's reply had no playbook JSON; the playbook was left alone"
+        res["status"], res["error"] = "rejected", "AI's reply had no playbook JSON; the playbook was left alone"
         return
     meta = clean_reply(obj)
     res.update(summary=meta["summary"], changes=meta["changes"], rising_streamers=meta["rising_streamers"],

@@ -495,6 +495,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._post_vod_cancel(mv.group(1))
             if route == "/api/ai/test":
                 return review_accounts.post_ai_test(self)
+            if route == "/api/ai/models":
+                return review_accounts.post_ai_models(self, payload)
             if route == "/api/google/client-secret":
                 return review_accounts.post_client_secret(self, payload)
             if route == "/api/meta/connect":

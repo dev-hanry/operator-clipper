@@ -168,13 +168,12 @@ def check_secrets() -> Check:
 
 
 def check_ai(cfg) -> Check:
-    """Is a Claude backend usable? Looks only at what is stored or installed; never makes a call."""
+    """Is an AI backend usable (or No-AI mode enabled)? Looks only at what is stored or installed; never makes a call."""
     from . import ai
     st = ai.status(cfg)
     if not st["enabled"]:
-        return Check(WARN, "AI backend", "ai.enabled is false: clips get a heuristic range and templated text",
-                     "set enabled = true under [ai] in config.toml")
-    fix = "Settings > AI: paste an Anthropic API key, or install Claude Code (npm install -g @anthropic-ai/claude-code) and run `claude` once"
+        return Check(OK, "AI backend", "No-AI mode enabled: using local senses, Whisper, and heuristics")
+    fix = "Settings > AI: connect a free/OpenAI-compatible provider (Groq, Gemini, Ollama, OpenCode, Custom), paste an Anthropic API key, or install Claude Code"
     if st["backend"] == "api":
         if st["configured"]:
             return Check(OK, "AI backend", f"Anthropic API key {'from ANTHROPIC_API_KEY' if st['key_from_env'] else 'stored'}, model {st['api_model']}")
@@ -183,6 +182,11 @@ def check_ai(cfg) -> Check:
         if st["cli_found"]:
             return Check(OK, "AI backend", f"Claude Code CLI {cfg.ai.cli}, model {cfg.ai.model}")
         return Check(FAIL, "AI backend", f"ai.backend is \"cli\" but the Claude Code CLI was not found ({cfg.ai.cli})", fix)
+    if st["backend"] in ai.OPENAI_PROVIDERS:
+        pinfo = (st.get("providers") or {}).get(st["backend"], {})
+        if st["ready"]:
+            return Check(OK, "AI backend", f"{pinfo.get('label', st['backend'])}, model {st['model']}")
+        return Check(FAIL, "AI backend", f"ai.backend is \"{st['backend']}\" but it is missing a key or base URL", fix)
     return Check(WARN, "AI backend", "not connected yet (clips fall back to a heuristic range and templated text)", fix)
 
 

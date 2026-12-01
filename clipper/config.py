@@ -50,11 +50,15 @@ DEFAULTS: dict = {
                  "font": "",                 # "" = the bundled heavy font (assets/fonts); or a path to any .ttf / .otf
                  "font_size": 92, "mode": "reactions"},
     "ai": {"enabled": True, "cli": "~/.local/bin/claude", "model": "sonnet",
-           "backend": "auto",            # auto = API key if one is stored (or ANTHROPIC_API_KEY is set), else the Claude Code CLI
+           "backend": "auto",            # auto | cli | api | groq | gemini | ollama | opencode | custom
            "api_model": "claude-opus-5-5",
+           "openai_model": "",
+           "openai_vision_model": "",
+           "ollama_url": "http://localhost:11434/v1",
+           "custom_url": "",
            "timeout_seconds": 120, "min_score": 4, "playbook_file": "playbook.md",
            "launch_mode": True,          # new game: first looks (places, cars, apps, mechanics) count as postable
-           "frames": True,               # send a frame contact sheet so Claude can SEE the moment
+           "frames": True,               # send a frame contact sheet so the AI can SEE the moment
            "frame_every_seconds": 10},
     # seo.games: optional hand-written keyword entries (match / keyword / hashtags / tags / aliases); they win over the
     # [seo] section of the niche packs, which carry the built-in ones.
@@ -334,8 +338,14 @@ SETTINGS_SCHEMA: dict[str, dict] = {
     "audio.loudnorm": {"t": "bool"},
     "audio.experiment_share": {"t": "num", "min": 0, "max": 0.5},
     "audio.music_db": {"t": "num", "min": -40, "max": 0},
-    "ai.backend": {"t": "enum", "values": ("auto", "cli", "api")},
+    "ai.enabled": {"t": "bool"},
+    "ai.backend": {"t": "enum", "values": ("auto", "cli", "api", "groq", "gemini", "ollama", "opencode", "custom")},
     "ai.api_model": {"t": "str", "maxlen": 60},
+    "ai.openai_model": {"t": "str", "maxlen": 160},
+    "ai.openai_vision_model": {"t": "str", "maxlen": 160},
+    "ai.ollama_url": {"t": "str", "maxlen": 300},
+    "ai.custom_url": {"t": "str", "maxlen": 300},
+    "ai.frames": {"t": "bool"},
     "ai.launch_mode": {"t": "bool"},
     "ai.min_score": {"t": "num", "min": 0, "max": 10},
     "trends.enabled": {"t": "bool"},

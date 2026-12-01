@@ -275,10 +275,22 @@ def _set_remote(cfg, account_id: str, ch: dict):
 
 # ---------------------------------------------------------------- API keys
 KEY_SHAPES = {"youtube_api": re.compile(r"AIza[0-9A-Za-z_\-]{35}"),
-              "anthropic": re.compile(r"sk-ant-[A-Za-z0-9_\-]{20,400}")}
-KEY_SECRETS = {"youtube_api": "key:youtube_api", "anthropic": "anthropic:api_key"}   # route name -> secret store name
+              "anthropic": re.compile(r"sk-ant-[A-Za-z0-9_\-]{20,400}"),
+              "groq": re.compile(r"gsk_[A-Za-z0-9_\-]{10,400}"),
+              "gemini": re.compile(r"(AIza[0-9A-Za-z_\-]{25,80}|AQ\.[A-Za-z0-9_\-.]{20,200})"),
+              "opencode": re.compile(r"\S{4,500}"),
+              "ollama": re.compile(r"\S{4,500}"),
+              "custom_ai": re.compile(r"\S{4,500}")}
+KEY_SECRETS = {"youtube_api": "key:youtube_api", "anthropic": "anthropic:api_key",
+               "groq": "groq:api_key", "gemini": "gemini:api_key",
+               "opencode": "opencode:api_key", "ollama": "ollama:api_key", "custom_ai": "custom_ai:api_key"}   # route name -> secret store name
 KEY_HINTS = {"youtube_api": "that does not look like a YouTube Data API key (it starts with AIza and is 39 characters)",
-             "anthropic": "that does not look like an Anthropic API key (it starts with sk-ant-)"}
+             "anthropic": "that does not look like an Anthropic API key (it starts with sk-ant-)",
+             "groq": "that does not look like a Groq API key (it starts with gsk_)",
+             "gemini": "that does not look like a Gemini AI Studio API key (it starts with AIza or AQ.)",
+             "opencode": "paste a valid OpenCode API key",
+             "ollama": "paste a valid Ollama API key",
+             "custom_ai": "paste a valid API key (no spaces)"}
 
 
 def set_key(cfg, name: str, value) -> None:

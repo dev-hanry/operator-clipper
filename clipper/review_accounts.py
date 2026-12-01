@@ -102,18 +102,34 @@ def post_key(h, name: str, payload: dict, remove: bool):
 
 
 def get_ai(h):
-    """Settings > AI status: whether a key is stored and which backend is active. Never contains the key."""
+    """Settings > AI status: whether a key is stored and which backend is active. Never contains any key."""
     from . import ai
     st = ai.status(h.cfg)
-    h._json({"ok": True, **{k: st[k] for k in ("configured", "key_stored", "key_from_env", "backend_setting", "backend", "cli_found",
-                                               "ready", "model", "api_model", "enabled")}})
+    h._json({"ok": True, **st})
+
+
+def post_ai_models(h, payload: dict):
+    """POST /api/ai/models: auto-discover available models from an OpenAI-compatible provider."""
+    from . import ai
+    provider = str(payload.get("provider") or "").strip().lower()
+    base_url = str(payload.get("base_url") or "").strip() or None
+    if provider not in ai.OPENAI_PROVIDERS:
+        return h._err(400, f"unknown provider: {provider}")
+    spec = ai.OPENAI_PROVIDERS[provider]
+    secrets.prime([spec["secret"]])
+    try:
+        models = ai.discover_models(h.cfg, provider, base_url=base_url)
+    except Exception as e:  # noqa: BLE001
+        msg = secrets.scrub(str(e) or e.__class__.__name__)[:400]
+        return h._json({"ok": False, "error": msg, "provider": provider, "models": []}, 502)
+    h._json({"ok": True, "provider": provider, "models": models})
 
 
 def post_ai_test(h):
     """POST /api/ai/test: one tiny real call with the active backend ("Test AI" button). Errors are scrubbed."""
     from . import ai
     cfg = h.cfg
-    secrets.prime([ai.KEY_SECRET])
+    secrets.prime([ai.KEY_SECRET, *(s["secret"] for s in ai.OPENAI_PROVIDERS.values())])
     try:
         res = ai.check_connection(cfg)
     except Exception as e:  # noqa: BLE001
