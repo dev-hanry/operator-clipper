@@ -310,7 +310,7 @@ HTML = r"""
    <div class="fld"><label for="ai-key">Anthropic API key</label>
     <form id="ai-kform" class="csave" autocomplete="off"><input type="password" id="ai-key" class="cp-in" style="flex:1;min-width:220px" placeholder="Paste key (sk-ant-...)" autocomplete="new-password" autocapitalize="off" spellcheck="false" data-lpignore="true"><button type="submit" class="cbtn" id="ai-kbtn">Save</button><button type="button" class="cbtn dng" id="ai-krm" hidden>Remove</button></form>
     <div class="cmsg" id="ai-kmsg"></div>
-    <div class="help">Write-only: the key goes into your Keychain (or the restricted secrets folder) and is never shown again. Get one at console.anthropic.com.</div></div>
+    <div class="help">Write-only: the key goes into your Keychain (or the restricted secrets folder) and is never shown again. Get one at console.anthropic.com. API usage is billed by Anthropic to your key.</div></div>
    <div class="fld"><label for="ai-model">Model for the API key</label><select id="ai-model"><option value="claude-opus-5-5">Opus 5.5 (recommended)</option><option value="claude-sonnet-5-5">Sonnet 5.5</option><option value="claude-haiku-5-5">Haiku 5.5</option></select></div>
   </div>
   <div id="ai-oai-box" hidden>
