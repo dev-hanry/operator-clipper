@@ -26,7 +26,7 @@ def test_anthropic_quota_failure_falls_back_to_configured_groq():
          mock.patch("clipper.api_pool.keys_for", return_value=["groq-key"]):
         result = ai.run_claude(cfg, "prompt")
     assert result == {"score": 8}
-    run_openai.assert_called_once_with(cfg, "groq", "prompt", None, False)
+    run_openai.assert_called_once_with(cfg, "groq", "prompt", None, False, use_provider_default=False)
 
 
 def _fake_groq_runtime(monkeypatch, keys, http_json):
@@ -129,4 +129,53 @@ def test_key_pool_can_reuse_a_recovered_key_on_the_next_request():
         ]
     finally:
         api_pool._NEXT.pop(provider, None)
+
+def test_custom_primary_model_does_not_block_fallback_to_provider_default(monkeypatch):
+    """A custom model stays on the primary provider; fallback uses Gemini's own default."""
+    from clipper import api_pool, secrets
+
+    cfg = SimpleNamespace(ai=SimpleNamespace(
+        openai_model="custom-groq-model-id",
+        openai_vision_model="custom-groq-vision-id",
+        frames=True,
+        timeout_seconds=5,
+    ))
+    keys = {
+        "groq": ["FAKE_GROQ_PRIMARY_KEY"],
+        "gemini": ["FAKE_GEMINI_FALLBACK_KEY"],
+    }
+    attempts = []
+
+    monkeypatch.setattr(ai, "active_backend", lambda cfg: "groq")
+    monkeypatch.setattr(ai, "api_key", lambda: None)
+    monkeypatch.setattr(ai, "provider_base_url",
+                        lambda provider, cfg: {
+                            "groq": "https://fake-groq.invalid/v1",
+                            "gemini": "https://fake-gemini.invalid/v1",
+                        }.get(provider, ""))
+    monkeypatch.setattr(ai, "provider_key", lambda provider: (keys.get(provider) or [None])[0])
+    monkeypatch.setattr(api_pool, "keys_for", lambda provider, *args: keys.get(provider, []))
+    monkeypatch.setattr(secrets, "prime", lambda *args, **kwargs: None)
+    monkeypatch.setattr(secrets, "_remember", lambda *args, **kwargs: None)
+
+    def fake_http(url, method, body, key, timeout):
+        provider = "groq" if "groq" in url else "gemini"
+        attempts.append((provider, key, body["model"]))
+        if provider == "groq":
+            raise RuntimeError("HTTP 429: quota exceeded")
+        return {"choices": [{"message": {"content": '{"score": 9}'}}]}
+
+    monkeypatch.setattr(ai, "_http_json", fake_http)
+
+    assert ai.openai_models(cfg, "groq") == (
+        "custom-groq-model-id", "custom-groq-vision-id"
+    )
+    assert ai.openai_models(cfg, "gemini", use_provider_default=True) == (
+        "gemini-2.5-flash", "gemini-2.5-flash"
+    )
+    assert ai.run_claude(cfg, "test prompt") == {"score": 9}
+    assert attempts == [
+        ("groq", "FAKE_GROQ_PRIMARY_KEY", "custom-groq-model-id"),
+        ("gemini", "FAKE_GEMINI_FALLBACK_KEY", "gemini-2.5-flash"),
+    ]
 
