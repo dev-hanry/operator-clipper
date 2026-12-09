@@ -788,7 +788,7 @@ def run_claude(cfg, prompt: str, stop=None, image: Path | None = None, raw: bool
     last_error = None
     for candidate in candidates:
         if candidate == "api":
-            if not api_key():
+            if not _provider_has_keys("anthropic", api_key(), "ANTHROPIC_API_KEY"):
                 continue
         else:
             spec = OPENAI_PROVIDERS[candidate]
@@ -811,7 +811,7 @@ def run_claude(cfg, prompt: str, stop=None, image: Path | None = None, raw: bool
             log.warning("AI provider %s is unavailable or exhausted; trying the next configured provider", candidate)
     if last_error is not None:
         raise last_error
-    if primary == "api" and not api_key():
+    if primary == "api" and not _provider_has_keys("anthropic", api_key(), "ANTHROPIC_API_KEY"):
         raise RuntimeError("No Anthropic API key: add one in Settings > AI (or set ANTHROPIC_API_KEY).")
     raise RuntimeError(UNAVAILABLE_MSG)
 
