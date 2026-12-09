@@ -52,10 +52,14 @@ existing Settings key remain supported. Duplicate keys are removed.
 
 When the selected API provider runs out of usable keys or returns an
 authentication, quota/rate-limit, or transient server error, the router can
-try another configured API provider. It uses that provider's own default
-model. This fallback is disabled when a shared custom OpenAI model ID is set,
-because the same model ID is not guaranteed to exist at another provider.
+try another configured API provider.
 
-The router does not retry a bad request (HTTP 400), and it does not silently
-change the model when the user has selected a custom model. Provider request
-formats and quotas remain provider-specific.
+The model selected in Settings belongs to the primary OpenAI-compatible
+provider only. On failover, the router resolves the fallback provider's own
+default text and vision models. This means a custom Groq model does not get
+sent to Gemini, and a custom Gemini model does not get sent to Groq. Providers
+without a known default model (currently Ollama, OpenCode Go, and Custom) are
+skipped as automatic fallback targets until a model is configured for them.
+
+The router does not retry a bad request (HTTP 400). Provider request formats,
+available models, and quotas remain provider-specific.
