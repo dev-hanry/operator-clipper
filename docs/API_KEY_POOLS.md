@@ -48,9 +48,14 @@ existing Settings key remain supported. Duplicate keys are removed.
   (OS credential store when available, otherwise the existing protected file
   store).
 
-## Current boundary
+## Cross-provider fallback
 
-This release rotates keys within the selected provider. It does not claim that
-all providers share model names, quotas, or request formats. Cross-provider
-fallback needs a provider-specific model mapping and is kept separate from
-same-provider key rollover so a model mismatch does not silently change output.
+When the selected API provider runs out of usable keys or returns an
+authentication, quota/rate-limit, or transient server error, the router can
+try another configured API provider. It uses that provider's own default
+model. This fallback is disabled when a shared custom OpenAI model ID is set,
+because the same model ID is not guaranteed to exist at another provider.
+
+The router does not retry a bad request (HTTP 400), and it does not silently
+change the model when the user has selected a custom model. Provider request
+formats and quotas remain provider-specific.
