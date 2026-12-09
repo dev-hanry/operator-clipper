@@ -79,7 +79,7 @@ def test_opus_uses_beta_with_fallbacks_and_effort(fake, cfg):
     obj = ai.run_claude(cfg, "judge this")
     assert obj["title"] == "A clip"
     c = fake.instances[0]
-    assert c.init == {"api_key": KEY, "max_retries": 2, "timeout": float(cfg.ai.timeout_seconds)}
+    assert c.init == {"api_key": KEY, "max_retries": 0, "timeout": float(cfg.ai.timeout_seconds)}
     kind, kw = c.calls[0]
     assert kind == "beta"
     assert kw["model"] == "claude-opus-5-5"
