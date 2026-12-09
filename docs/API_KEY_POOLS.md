@@ -77,9 +77,10 @@ try another configured API provider.
 The model selected in Settings belongs to the primary OpenAI-compatible
 provider only. On failover, the router resolves the fallback provider's own
 default text and vision models. A custom Groq model is not sent to Gemini, and
-a custom Gemini model is not sent to Groq. Providers without a known default
+a custom Gemini model is not sent to Groq. Providers without a built-in default
 model (currently Ollama, OpenCode Go, and Custom) are skipped as automatic
-fallback targets until a model is configured for them.
+fallback targets. Their model settings are currently shared with the primary
+provider, so they do not yet have independent fallback-model configuration.
 
 The router does not retry a bad request (HTTP 400). Provider request formats,
 available models, pricing, and quotas remain provider-specific. A fallback
