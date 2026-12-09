@@ -327,6 +327,9 @@ class Handler(BaseHTTPRequestHandler):
                 return review_accounts.get_accounts(self)
             if path == "/api/ai":
                 return review_accounts.get_ai(self)
+            m = re.fullmatch(r"/api/ai/key-pool/([a-z0-9_-]+)", path)
+            if m:
+                return review_accounts.get_key_pool(self, m.group(1))
             if path == "/api/setup":
                 return review_accounts.get_setup(self)
             if path == "/api/diagnostics":
@@ -547,6 +550,9 @@ class Handler(BaseHTTPRequestHandler):
                 if m.group(2) == "test":
                     return review_accounts.test_account(self, m.group(1))
                 return review_accounts.post_account(self, m.group(1), payload)
+            m = re.fullmatch(r"/api/keys/pool/([a-z0-9_-]+)/(add|remove|move)", route)
+            if m:
+                return review_accounts.post_key_pool(self, m.group(1), m.group(2), payload)
             m = re.fullmatch(r"/api/keys/([^/]+?)(/remove)?", route)
             if m:
                 return review_accounts.post_key(self, m.group(1), payload, bool(m.group(2)))
