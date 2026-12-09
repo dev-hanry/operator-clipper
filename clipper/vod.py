@@ -928,7 +928,7 @@ def _brain_scan(cfg, ctl: JobCtl, job: dict, pack, vod_path: Path, dl_start: flo
     kw: dict = {}
     info: dict = {"vod_budget": brainmod.budget(cfg, "vod"), "transcript_scan": bool(pack.transcript_scan)}
     words: list = []
-    if pack.transcript_scan:
+    if pack.transcript_scan and cfg.ai.enabled:
         try:
             t0 = time.time()
             ctl.tick("finding_moments", "Transcribing the audio for the transcript scan", 0.45)
@@ -957,7 +957,7 @@ def _brain_scan(cfg, ctl: JobCtl, job: dict, pack, vod_path: Path, dl_start: flo
         try:
             t0 = time.time()
             crop = None
-            if pack.layout_default == "stack" and cfg.ai.enabled:
+            if pack.layout_default == "stack":
                 from . import cutter
                 try:
                     box = cutter.find_facecam(cfg, {"key": key}, vod_path, dl_dur * 0.5, workdir)

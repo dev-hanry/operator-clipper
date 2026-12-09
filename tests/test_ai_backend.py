@@ -79,7 +79,7 @@ def test_opus_uses_beta_with_fallbacks_and_effort(fake, cfg):
     obj = ai.run_claude(cfg, "judge this")
     assert obj["title"] == "A clip"
     c = fake.instances[0]
-    assert c.init == {"api_key": KEY, "max_retries": 2, "timeout": float(cfg.ai.timeout_seconds)}
+    assert c.init == {"api_key": KEY, "max_retries": 0, "timeout": float(cfg.ai.timeout_seconds)}
     kind, kw = c.calls[0]
     assert kind == "beta"
     assert kw["model"] == "claude-opus-5-5"
@@ -217,8 +217,9 @@ def test_api_backend_without_a_key_says_so(cfg):
 
 def test_settings_schema_accepts_the_new_keys():
     from clipper import config as C
-    assert C.SETTINGS_SCHEMA["ai.backend"]["values"] == ("auto", "cli", "api")
+    assert C.SETTINGS_SCHEMA["ai.backend"]["values"] == ("auto", "cli", "api", "groq", "gemini", "ollama", "opencode", "custom")
     assert C.SETTINGS_SCHEMA["ai.api_model"] == {"t": "str", "maxlen": 60}
+    assert C.SETTINGS_SCHEMA["ai.allow_provider_fallback"] == {"t": "bool"}
     with pytest.raises(ValueError):
         C._check_value("ai.backend", C.SETTINGS_SCHEMA["ai.backend"], "gpt")
 

@@ -51,6 +51,84 @@ def test_post_requires_the_review_header(api):
         assert False, "expected 403"
     except urllib.error.HTTPError as e:
         assert e.code == 403
+        assert e.headers.get("Connection") == "close"
+        assert b"missing X-Review header" in e.read()
+
+
+def test_api_key_pool_add_list_move_and_remove_masks_all_key_values(api):
+    from clipper import api_pool
+
+    key_a = "gsk_" + "A" * 24
+    key_b = "gsk_" + "B" * 24
+
+    st, body = api.post("/api/keys/pool/groq/add", {"value": key_a})
+    assert st == 200 and key_a not in body
+    assert json.loads(body)["added"] is True
+
+    st, body = api.post("/api/keys/pool/groq/add", {"value": key_b})
+    assert st == 200 and key_b not in body
+
+    st, body = api.get("/api/ai/key-pool/groq")
+    data = json.loads(body)
+    assert st == 200 and key_a not in body and key_b not in body
+    assert data["pool_count"] == 2
+    assert data["effective_count"] == 2
+    assert data["keys"][0]["label"].endswith("AAAA")
+    assert data["keys"][1]["label"].endswith("BBBB")
+
+    st, body = api.post("/api/keys/pool/groq/move", {"index": 1, "direction": "up"})
+    assert st == 200
+    assert api_pool.stored_keys("groq") == [key_b, key_a]
+
+    st, body = api.post("/api/keys/pool/groq/remove", {"index": 0})
+    assert st == 200 and key_a not in body and key_b not in body
+    assert api_pool.stored_keys("groq") == [key_a]
+
+    st, body = api.get("/api/ai/key-pool/groq")
+    assert st == 200 and key_a not in body
+    assert json.loads(body)["pool_count"] == 1
+
+
+def test_api_key_pool_rejects_invalid_provider_key_and_index(api):
+    st, _ = api.get("/api/ai/key-pool/not-a-provider")
+    assert st == 404
+
+    bad = "not-a-groq-key"
+    st, body = api.post("/api/keys/pool/groq/add", {"value": bad})
+    assert st == 400 and bad not in body
+
+    st, body = api.post("/api/keys/pool/groq/remove", {"index": 0})
+    assert st == 400
+
+    st, body = api.post("/api/keys/pool/groq/move", {"index": 0, "direction": "sideways"})
+    assert st == 400
+
+
+def test_pool_only_provider_is_selected_in_auto_mode_and_reported_ready(cfg):
+    from clipper import api_pool
+
+    key = "gsk_" + "C" * 24
+    api_pool.add_key("groq", key)
+    cfg.ai.backend = "auto"
+
+    assert ai.provider_key("groq") is None  # the legacy single-key slot is empty
+    assert ai._provider_has_keys("groq", ai.provider_key("groq"), "GROQ_API_KEY")
+    assert ai.active_backend(cfg) == "groq"
+    status = ai.status(cfg)
+    assert status["backend"] == "groq" and status["ready"] is True
+    assert status["providers"]["groq"]["configured"] is True
+    assert status["providers"]["groq"]["pool_key_count"] == 1
+
+
+def test_ai_settings_include_api_key_pool_manager():
+    from clipper import panel
+
+    for needle in (
+        'id="ai-key-pool"', 'id="ai-pool-provider"', 'id="ai-pool-key"',
+        'id="ai-pool-form"', 'id="ai-pool-list"', 'data-pool-action="up"',
+        'id="ai-provider-fallback"',
+    ):
+        assert needle in panel.HTML or needle in panel.JS
 
 
 def test_ai_test_route_ok_and_scrubbed_error(api, cfg, monkeypatch):
@@ -68,8 +146,11 @@ def test_ai_test_route_ok_and_scrubbed_error(api, cfg, monkeypatch):
 
 
 def test_settings_route_saves_backend_and_model(api):
-    st, body = api.post("/api/settings", {"ai": {"backend": "api", "api_model": "claude-sonnet-5-5"}})
+    st, body = api.post("/api/settings", {"ai": {
+        "backend": "api", "api_model": "claude-sonnet-5-5", "allow_provider_fallback": True
+    }})
     assert st == 200, body
     d = json.loads(api.get("/api/settings")[1])
     assert d["settings"]["ai"]["backend"] == "api" and d["settings"]["ai"]["api_model"] == "claude-sonnet-5-5"
+    assert d["settings"]["ai"]["allow_provider_fallback"] is True
     assert api.post("/api/settings", {"ai": {"backend": "gpt"}})[0] == 400

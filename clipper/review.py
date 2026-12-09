@@ -190,6 +190,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        if self.close_connection:
+            self.send_header("Connection", "close")
         for k, v in SEC_HEADERS.items():
             self.send_header(k, v)
         for k, v in (extra or {}).items():
@@ -228,6 +230,8 @@ class Handler(BaseHTTPRequestHandler):
     def _gate(self, post: bool = False) -> bool:
         """True when the request may continue. Otherwise the response (421 / 302 cookie / 401) is already sent."""
         if not self._host_ok():
+            if post:
+                self._discard_post_body()
             self.close_connection = True
             self._send(421, b"Misdirected request: open the review page at http://127.0.0.1:<port>/", "text/plain")
             return False
@@ -243,6 +247,8 @@ class Handler(BaseHTTPRequestHandler):
                     "Location": loc, "Set-Cookie": f"{COOKIE}={self.server.ui_key}; HttpOnly; SameSite=Lax; Path=/"})
                 return False
         if not self._cookie_ok():
+            if post:
+                self._discard_post_body()
             self._reject(401, UNAUTH_MSG, api=path.startswith("/api/"))
             return False
         return True
@@ -252,6 +258,31 @@ class Handler(BaseHTTPRequestHandler):
 
     def _err(self, code: int, msg: str):
         self._json({"ok": False, "error": msg}, code)
+
+    def _discard_post_body(self) -> bool:
+        """Discard a small rejected POST body before closing the connection.
+
+        Closing an HTTP/1.1 socket with unread request bytes can produce a TCP
+        reset instead of delivering the rejection response, notably on Windows.
+        Keep the discard bounded to the largest supported application payload.
+        """
+        if self.headers.get("Transfer-Encoding"):
+            return False
+        raw_length = self.headers.get("Content-Length")
+        if raw_length is None:
+            return True
+        try:
+            remaining = int(raw_length)
+        except (TypeError, ValueError):
+            return False
+        if remaining < 0 or remaining > PLAYBOOK_MAX_BODY:
+            return False
+        while remaining:
+            chunk = self.rfile.read(min(64 * 1024, remaining))
+            if not chunk:
+                return False
+            remaining -= len(chunk)
+        return True
 
     def _sync_cfg(self):
         """Pick up data/settings.json changes (e.g. caps shown in the header) without restarting this server."""
@@ -296,6 +327,9 @@ class Handler(BaseHTTPRequestHandler):
                 return review_accounts.get_accounts(self)
             if path == "/api/ai":
                 return review_accounts.get_ai(self)
+            m = re.fullmatch(r"/api/ai/key-pool/([a-z0-9_-]+)", path)
+            if m:
+                return review_accounts.get_key_pool(self, m.group(1))
             if path == "/api/setup":
                 return review_accounts.get_setup(self)
             if path == "/api/diagnostics":
@@ -456,9 +490,11 @@ class Handler(BaseHTTPRequestHandler):
             if not self._gate(post=True):
                 return
             if self.headers.get("X-Review") != "1":
+                self._discard_post_body()
                 self.close_connection = True
                 return self._err(403, "missing X-Review header")
             if not self._origin_ok():
+                self._discard_post_body()
                 self.close_connection = True
                 return self._err(403, "bad origin")
             try:
@@ -468,6 +504,7 @@ class Handler(BaseHTTPRequestHandler):
             route = self.path.partition("?")[0]
             if n > (PLAYBOOK_MAX_BODY if route == "/api/playbook" else
                     CLIENT_SECRET_MAX_BODY if route == "/api/google/client-secret" else MAX_BODY):
+                self._discard_post_body()
                 self.close_connection = True
                 return self._err(413, "body too large")
             raw = self.rfile.read(n) if n else b""
@@ -495,6 +532,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._post_vod_cancel(mv.group(1))
             if route == "/api/ai/test":
                 return review_accounts.post_ai_test(self)
+            if route == "/api/ai/models":
+                return review_accounts.post_ai_models(self, payload)
             if route == "/api/google/client-secret":
                 return review_accounts.post_client_secret(self, payload)
             if route == "/api/meta/connect":
@@ -511,6 +550,9 @@ class Handler(BaseHTTPRequestHandler):
                 if m.group(2) == "test":
                     return review_accounts.test_account(self, m.group(1))
                 return review_accounts.post_account(self, m.group(1), payload)
+            m = re.fullmatch(r"/api/keys/pool/([a-z0-9_-]+)/(add|remove|move)", route)
+            if m:
+                return review_accounts.post_key_pool(self, m.group(1), m.group(2), payload)
             m = re.fullmatch(r"/api/keys/([^/]+?)(/remove)?", route)
             if m:
                 return review_accounts.post_key(self, m.group(1), payload, bool(m.group(2)))

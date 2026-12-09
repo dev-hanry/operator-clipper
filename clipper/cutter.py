@@ -235,7 +235,8 @@ def pick_layout(cfg, clip_id: str, meme_lines=None, headline=None, niche: str = 
 
 def render(src: Path, ss: float, dur: float, out_mp4: Path, thumb: Path, work: Path, cfg, words,
            hook_text: str = "", facecam=None, layout: str | None = None, meme_lines=None,
-           premise: str = "", headline=None, reactions=None, edit=None, clip_id: str = "", niche: str = "") -> list:
+           premise: str = "", headline=None, reactions=None, edit=None, clip_id: str = "", niche: str = "",
+           no_ai: bool = False) -> list:
     """Render [ss, ss+dur] of src once. `words` are [(text, start, end)] and `reactions` [{"t", "text"}] already in
     clip time. Returns captions used."""
     ff = FFMPEG()
@@ -254,7 +255,10 @@ def render(src: Path, ss: float, dur: float, out_mp4: Path, thumb: Path, work: P
     if not want_caps:
         capl = []
     elif str(getattr(cfg.captions, "mode", "reactions")).lower() == "reactions":
-        capl = caps.reaction_captions(reactions, work, cfg.captions, dur)   # no reactions = no captions (never transcripts)
+        if no_ai or not cfg.ai.enabled:
+            capl = caps.captions_from_words(words, work, cfg.captions)
+        else:
+            capl = caps.reaction_captions(reactions, work, cfg.captions, dur)   # no reactions = no captions (never transcripts)
     else:
         capl = caps.captions_from_words(words, work, cfg.captions)
     info = probe(src)
@@ -360,25 +364,55 @@ def make_frame_sheet(src: Path, a_off: float, wlen: float, out: Path, every: flo
 _FACECAM_CACHE: dict[str, tuple[list, float]] = {}
 
 
+def _local_facecam(cfg, src: Path, at: float):
+    """Detect a facecam box locally via MediaPipe (senses.faces) without any AI API."""
+    from . import senses
+    root = getattr(getattr(cfg, "senses", None), "models_dir", None)
+    if not senses.available(root):
+        return None
+    try:
+        rows = senses.faces(src, start=max(0.0, at - 1.0), dur=2.0, fps=2.0, root=root)
+    except Exception:  # noqa: BLE001
+        return None
+    boxes = [f["box"] for r in rows for f in (r.get("faces") or []) if f.get("box") and len(f["box"]) == 4]
+    if not boxes:
+        return None
+    # Median face box, expanded to typical webcam framing around head & shoulders
+    xs = sorted(b[0] + b[2] * 0.5 for b in boxes)
+    ys = sorted(b[1] + b[3] * 0.5 for b in boxes)
+    ws = sorted(b[2] for b in boxes)
+    hs = sorted(b[3] for b in boxes)
+    mid = len(boxes) // 2
+    cx, cy, fw, fh = xs[mid], ys[mid], ws[mid], hs[mid]
+    w = max(0.14, min(0.45, fw * 2.4))
+    h = max(0.14, min(0.45, fh * 2.2))
+    x = max(0.0, min(1.0 - w, cx - w * 0.5))
+    y = max(0.0, min(1.0 - h, cy - h * 0.42))
+    return [round(x, 3), round(y, 3), round(w, 3), round(h, 3)]
+
+
 def find_facecam(cfg, ctx: dict, src: Path, at: float, work: Path, no_ai: bool = False):
-    """Ask Claude where the webcam is in a frame from the middle of the clip. Falls back to the last box found for
-    this stream in the past 20 min, else None (the renderer then uses a full-height centre crop)."""
+    """Find the webcam box in a frame from the middle of the clip. Uses AI vision when available,
+    falls back to local MediaPipe face detection, else None (full-height centre crop)."""
     key = ctx.get("key", "")
     cached = _FACECAM_CACHE.get(key)
-    if no_ai or not cfg.ai.enabled:
-        return cached[0] if cached and time.time() - cached[1] < 1200 else None
-    frame = work / "facecam.jpg"
-    r = subprocess.run(pu.low_priority_cmd([FFMPEG(), "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{at:.2f}",
-                        "-i", str(src), "-frames:v", "1", "-vf", "scale=960:-2", "-q:v", "3", str(frame)]),
-                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, **pu.popen_kwargs())
+    if cached and time.time() - cached[1] < 1200 and (no_ai or not cfg.ai.enabled):
+        return cached[0]
     box = None
-    if r.returncode == 0 and frame.exists():
-        try:
-            box = aimod.detect_facecam(cfg, frame)
-        except Exception as e:
-            logging.getLogger(f"clipper.{key}").warning("facecam detection failed: %s", e)
-            if cached and time.time() - cached[1] < 1200:
-                return cached[0]
+    if not (no_ai or not cfg.ai.enabled):
+        frame = work / "facecam.jpg"
+        r = subprocess.run(pu.low_priority_cmd([FFMPEG(), "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{at:.2f}",
+                            "-i", str(src), "-frames:v", "1", "-vf", "scale=960:-2", "-q:v", "3", str(frame)]),
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, **pu.popen_kwargs())
+        if r.returncode == 0 and frame.exists():
+            try:
+                box = aimod.detect_facecam(cfg, frame)
+            except Exception as e:
+                logging.getLogger(f"clipper.{key}").warning("facecam detection failed: %s", e)
+                if cached and time.time() - cached[1] < 1200:
+                    return cached[0]
+    if box is None:
+        box = _local_facecam(cfg, src, at)
     if box:
         _FACECAM_CACHE[key] = (box, time.time())
     logging.getLogger(f"clipper.{key}").info("facecam: %s", [round(v, 3) for v in box] if box else "none (full crop)")
@@ -451,7 +485,7 @@ def analyse_and_render(cfg, store, cid: str, ctx: dict, src, a_off: float, wlen:
         if extract_wav(src, a_off, wlen, wav):
             words = caps.transcribe(wav, cfg.captions, work, ctx.get("lang", "en"))
     ctx["words"], ctx["window_len"] = words, wlen
-    if cfg.ai.enabled and not no_ai and "senses_budget" not in ctx:
+    if getattr(getattr(cfg, "senses", None), "enabled", True) and "senses_budget" not in ctx:
         cached = _FACECAM_CACHE.get(ctx.get("key", ""))
         box = cached[0] if cached and time.time() - cached[1] < 1200 else None
         brainmod.analyse_window(cfg, ctx, src, a_off, wlen, words, niches.get(cfg, ctx.get("niche")), facecam=box)
@@ -502,10 +536,13 @@ def analyse_and_render(cfg, store, cid: str, ctx: dict, src, a_off: float, wlen:
     if decision is None:
         st, en = aimod.heuristic_range(ctx, cfg)
         title, desc, tags, hashtags = aimod.fallback_text(ctx, cfg)
-        decision = {"post": True, "score": pre if pre is not None else 5.0, "start": st, "end": en,
-                    "title": title, "description": desc, "tags": tags, "hashtags": hashtags,
+        hook_line = aimod.fallback_hook(ctx)
+        h_score = pre if pre is not None else aimod.heuristic_score(ctx)
+        decision = {"post": True, "score": h_score, "start": st, "end": en,
+                    "title": title, "hook": hook_line, "premise": "", "description": desc,
+                    "tags": tags, "hashtags": hashtags,
                     "reason": "heuristic" + (f" (AI failed: {ai_error[:120]})" if ai_error else
-                                             " (AI disabled)" if not cfg.ai.enabled else " (--no-ai)"),
+                                             " (No-AI mode)" if not cfg.ai.enabled else " (--no-ai)"),
                     "source": "heuristic"}
     decision["niche"] = ctx.get("niche")
     if "senses" not in decision:            # heuristic fallback: no judge, but keep what the senses heard
@@ -548,7 +585,7 @@ def analyse_and_render(cfg, store, cid: str, ctx: dict, src, a_off: float, wlen:
                   layout=layout, meme_lines=decision.get("meme_caption"), premise=decision.get("premise", ""),
                   headline=decision.get("headline"), edit=edit, clip_id=cid,
                   reactions=[{"t": round(r["t"] - start, 2), "text": r["text"]} for r in decision.get("reactions") or []],
-                  niche=ctx.get("niche") or "")
+                  niche=ctx.get("niche") or "", no_ai=no_ai)
     shutil.rmtree(work, ignore_errors=True)
     status, err = "pending", None
     if decision["score"] < cfg.ai.min_score:

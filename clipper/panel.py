@@ -79,6 +79,13 @@ body.cp #cp{display:grid;grid-template-columns:220px minmax(0,1fr);gap:32px;alig
 .csave button,.cbtn{border:0;border-radius:8px;padding:8px 16px;font:inherit;font-weight:600;cursor:pointer;color:var(--acc-ink);background:var(--acc)}
 .cbtn.sec{background:var(--btn);color:var(--btn-ink)}.cbtn.dng{background:var(--bad-bg);color:var(--bad-ink)}.cbtn:disabled,.csave button:disabled{opacity:.5;cursor:default}
 .cmsg{font-size:13px}.cmsg.ok{color:var(--ok)}.cmsg.bad{color:var(--bad)}.cmsg.warn{color:var(--warn)}
+.pool-list{display:flex;flex-direction:column;gap:7px;margin-top:8px}
+.pool-item{display:flex;align-items:center;gap:10px;min-width:0;padding:9px 10px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--panel)}
+.pool-order{flex:none;min-width:26px;color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
+.pool-key{flex:1;min-width:0;font-size:13px;overflow-wrap:anywhere}
+.pool-actions{display:flex;gap:5px;flex:none}
+.pool-actions button{padding:6px 9px}
+@media(max-width:560px){.pool-item{align-items:flex-start;flex-wrap:wrap}.pool-actions{width:100%;padding-left:36px}.pool-actions button{flex:1}}
 .badge{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;background:var(--chip);color:var(--txt)}
 .badge.ok{background:var(--ok-bg);color:var(--ok-ink)}.badge.bad{background:var(--bad-bg);color:var(--bad-ink)}.badge.warn{background:var(--warn-bg);color:var(--warn-ink)}
 .plat{display:inline-block;min-width:34px;text-align:center;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700;color:#fff;background:var(--muted-fill)}
@@ -287,21 +294,80 @@ HTML = r"""
  <div class="csave"><button data-save="sound">Save</button><span class="cmsg" id="m-sound"></span></div>
 </div></section>
 
-<section class="csec" id="s-ai" data-sec="ai" aria-labelledby="h-ai"><header class="cs-h"><h2 id="h-ai">AI</h2><p class="cs-d">Clip picking and the playbook</p></header><div class="cbody">
+<section class="csec" id="s-ai" data-sec="ai" aria-labelledby="h-ai"><header class="cs-h"><h2 id="h-ai">AI</h2><p class="cs-d">Clip picking, free/OpenAI-compatible providers, and No-AI mode</p></header><div class="cbody">
+ <div class="sub"><h3>Mode</h3>
+  <div class="fld"><label class="chk"><input type="checkbox" id="ai-noai"> <strong>No-AI Mode</strong> — disable all AI calls and use local senses, Whisper captions, MediaPipe facecam, and heuristic clip picking (clips are held for review)</label></div>
+  <div class="csave"><button data-save="aimode">Save</button><span class="cmsg" id="m-aimode"></span></div>
+ </div>
  <div class="sub" id="ai-conn"><h3>Connect the AI</h3>
   <div class="help" id="ai-state">Checking...</div>
-  <div class="fld"><span class="lab" id="ai-be-l">How the clipper talks to Claude</span>
-   <div class="seg" role="radiogroup" aria-labelledby="ai-be-l" id="ai-backend"><button type="button" role="radio" data-v="auto">Auto</button><button type="button" role="radio" data-v="cli">Claude Code</button><button type="button" role="radio" data-v="api">API key</button></div>
-   <div class="help">Auto uses your Anthropic API key when one is saved, otherwise the Claude Code login on this computer.</div></div>
-  <div class="fld"><label for="ai-key">Anthropic API key</label>
-   <form id="ai-kform" class="csave" autocomplete="off"><input type="password" id="ai-key" class="cp-in" style="flex:1;min-width:220px" placeholder="Paste key (sk-ant-...)" autocomplete="new-password" autocapitalize="off" spellcheck="false" data-lpignore="true"><button type="submit" class="cbtn" id="ai-kbtn">Save</button><button type="button" class="cbtn dng" id="ai-krm" hidden>Remove</button></form>
-   <div class="cmsg" id="ai-kmsg"></div>
-   <div class="help">Write-only: the key goes into your Keychain (or the restricted secrets folder) and is never shown again. Get one at console.anthropic.com.</div></div>
-  <div class="fld"><label for="ai-model">Model for the API key</label><select id="ai-model"><option value="claude-opus-5-5">Opus 5.5 (recommended)</option><option value="claude-sonnet-5-5">Sonnet 5.5</option><option value="claude-haiku-5-5">Haiku 5.5</option></select></div>
+  <div class="fld"><span class="lab" id="ai-be-l">AI Provider</span>
+   <div class="seg" role="radiogroup" aria-labelledby="ai-be-l" id="ai-backend" style="flex-wrap:wrap">
+    <button type="button" role="radio" data-v="auto">Auto</button>
+    <button type="button" role="radio" data-v="cli">Claude Code</button>
+    <button type="button" role="radio" data-v="api">Anthropic API</button>
+    <button type="button" role="radio" data-v="groq">Groq (Free)</button>
+    <button type="button" role="radio" data-v="gemini">Gemini AI Studio</button>
+    <button type="button" role="radio" data-v="ollama">Ollama (Local)</button>
+    <button type="button" role="radio" data-v="opencode">OpenCode Go (Free)</button>
+    <button type="button" role="radio" data-v="custom">Custom API</button>
+   </div>
+   <div class="help" id="ai-be-help">Auto prefers Anthropic, then configured OpenAI-compatible providers, then Claude Code. Cross-provider failover is a separate opt-in.</div></div>
+  <div id="ai-anth-box">
+   <div class="fld"><label for="ai-key">Anthropic API key</label>
+    <form id="ai-kform" class="csave" autocomplete="off"><input type="password" id="ai-key" class="cp-in" style="flex:1;min-width:220px" placeholder="Paste key (sk-ant-...)" autocomplete="new-password" autocapitalize="off" spellcheck="false" data-lpignore="true"><button type="submit" class="cbtn" id="ai-kbtn">Save</button><button type="button" class="cbtn dng" id="ai-krm" hidden>Remove</button></form>
+    <div class="cmsg" id="ai-kmsg"></div>
+    <div class="help">Write-only: the key goes into your Keychain (or the restricted secrets folder) and is never shown again. Get one at console.anthropic.com. API usage is billed by Anthropic to your key.</div></div>
+   <div class="fld"><label for="ai-model">Model for the API key</label><select id="ai-model"><option value="claude-opus-5-5">Opus 5.5 (recommended)</option><option value="claude-sonnet-5-5">Sonnet 5.5</option><option value="claude-haiku-5-5">Haiku 5.5</option></select></div>
+  </div>
+  <div id="ai-oai-box" hidden>
+   <div class="fld" id="ai-oai-url-row"><label for="ai-oai-url">Base URL (OpenAI-compatible)</label><input type="text" id="ai-oai-url" class="cp-in" placeholder="https://api.example.com/v1" spellcheck="false"><div class="help" id="ai-oai-url-help"></div></div>
+   <div class="fld"><label for="ai-oai-key" id="ai-oai-klab">API key</label>
+    <form id="ai-oai-kform" class="csave" autocomplete="off"><input type="password" id="ai-oai-key" class="cp-in" style="flex:1;min-width:220px" placeholder="Paste API key" autocomplete="new-password" autocapitalize="off" spellcheck="false" data-lpignore="true"><button type="submit" class="cbtn" id="ai-oai-kbtn">Save</button><button type="button" class="cbtn dng" id="ai-oai-krm" hidden>Remove</button></form>
+    <div class="cmsg" id="ai-oai-kmsg"></div>
+    <div class="help" id="ai-oai-khelp">Write-only: stored in your OS keychain / restricted secrets folder.</div></div>
+   <div class="csave"><button type="button" class="cbtn sec" id="ai-discover">Discover Models</button><span class="cmsg" id="ai-dmsg"></span></div>
+   <div class="cgrid">
+    <div class="fld"><label for="ai-oai-model">Text &amp; Clip Picking Model (non-vision suggested)</label><select id="ai-oai-model"></select><div class="help">Used for clip judging, titles, hooks, and trends.</div></div>
+    <div class="fld"><label for="ai-oai-vis">Vision Model (frames &amp; facecam)</label><select id="ai-oai-vis"></select><div class="help">Used when inspecting video frames. If none, frames are skipped and local MediaPipe finds the facecam.</div></div>
+   </div>
+   <div class="fld"><label class="chk"><input type="checkbox" id="ai-frames"> Send video frames (vision) to the AI</label></div>
+  </div>
+   <div class="fld" style="margin:12px 0">
+    <label class="chk"><input type="checkbox" id="ai-provider-fallback"> Allow cross-provider failover</label>
+    <div class="help">Off by default. When enabled, a failed request may be sent to another configured AI provider. That provider receives the prompt and any attached frames, and may charge separately. Same-provider key rotation works either way.</div>
+   </div>
+   <div class="sub" id="ai-key-pool">
+    <h3>API key pool</h3>
+    <div class="help">Add more than one key for a provider. Operator Clipper rotates through saved keys when a request fails or when the next request starts. Keys are stored locally; they are never shown again.</div>
+    <div class="help">Privacy and cost: a request is sent to another provider only when “Allow cross-provider failover” is enabled. The backup provider receives the prompt and any attached frames and may charge separately.</div>
+    <div class="cgrid">
+     <div class="fld"><label for="ai-pool-provider">Provider to manage</label>
+      <select id="ai-pool-provider" class="cp-in">
+       <option value="anthropic">Anthropic</option>
+       <option value="groq">Groq</option>
+       <option value="gemini">Gemini AI Studio</option>
+       <option value="ollama">Ollama</option>
+       <option value="opencode">OpenCode Go</option>
+       <option value="custom">Custom OpenAI-compatible</option>
+      </select>
+     </div>
+     <div class="fld"><label for="ai-pool-key">Add another API key</label>
+      <form id="ai-pool-form" class="csave" autocomplete="off">
+       <input type="password" id="ai-pool-key" class="cp-in" style="flex:1;min-width:180px" placeholder="Paste API key" autocomplete="new-password" autocapitalize="off" spellcheck="false" data-lpignore="true">
+       <button type="submit" class="cbtn" id="ai-pool-add">Add key</button>
+      </form>
+     </div>
+    </div>
+    <div class="help" id="ai-pool-summary">Loading saved keys...</div>
+    <div class="pool-list" id="ai-pool-list" aria-live="polite"><div class="help">Loading saved keys...</div></div>
+    <div class="help">Move keys to change their saved order. The pool rotates its starting key across requests. Existing single-key settings and environment keys are also used, but are managed outside this list.</div>
+    <div class="cmsg" id="ai-pool-msg" role="status" aria-live="polite"></div>
+   </div>
   <div class="csave"><button data-save="aiconn">Save</button><button type="button" class="cbtn sec" id="ai-test">Test AI</button><span class="cmsg" id="m-aiconn"></span><span class="cmsg" id="ai-tmsg"></span></div>
-  <div class="help">API calls are billed by Anthropic to your key. Test AI makes one tiny call with whatever is selected above.</div>
+  <div class="help">Test AI makes one tiny call with whatever provider and model is selected above.</div>
  </div>
- <div class="sub"><h3>Picking clips</h3><div class="cgrid">
+ <div class="sub" id="ai-pick-sub"><h3>Picking clips</h3><div class="cgrid">
   <div class="fld"><span class="lab">Launch mode</span><label class="chk"><input type="checkbox" id="i-launch"> First looks of a new game count as postable</label></div>
   <div class="fld"><label>Minimum score (below this a clip is stored as rejected)</label><input type="number" id="i-min" min="0" max="10" step="0.5"></div>
  </div>
@@ -337,7 +403,7 @@ HTML = r"""
   <div class="help" id="tr-qtxt"></div>
   <div class="cgrid">
    <div class="fld"><label>Daily budget (API units; the free quota is 10,000)</label><input type="number" id="tr-budget" min="200" max="9500" step="100"></div>
-   <div class="fld"><label>Search planner</label><select id="tr-planner"><option value="ai">AI: Claude writes today's searches</option><option value="seeds">Seeds only (no AI)</option></select></div>
+   <div class="fld"><label>Search planner</label><select id="tr-planner"><option value="ai">AI writes today's searches</option><option value="seeds">Seeds only (no AI)</option></select></div>
    <div class="fld"><label>Searches per niche per day</label><input type="number" id="tr-maxq" min="4" max="30" step="1"></div>
   </div>
   <div class="help" id="tr-queries"></div>
@@ -425,9 +491,12 @@ function fillSettings(){
  $("#l-caps").value=s.captions.mode;$("#l-prem").checked=!!s.clip.premise;$("#l-wm").value=s.clip.watermark||"";$("#l-min").value=s.clip.min_seconds;$("#l-max").value=s.clip.max_seconds;
  $("#a-on").checked=!!s.audio.enabled;$("#a-ln").checked=!!s.audio.loudnorm;$("#a-exp").value=Math.round((s.audio.experiment_share||0)*100);$("#a-db").value=s.audio.music_db;
  $("#i-launch").checked=!!s.ai.launch_mode;$("#i-min").value=s.ai.min_score;
- aiBackend=["auto","cli","api"].includes(s.ai.backend)?s.ai.backend:"auto";setSeg("#ai-backend",aiBackend);
+ $("#ai-noai").checked=!s.ai.enabled;$("#ai-frames").checked=s.ai.frames!==false;
+ $("#ai-provider-fallback").checked=!!s.ai.allow_provider_fallback;
+ const OAI_P=["groq","gemini","ollama","opencode","custom"];
+ aiBackend=["auto","cli","api",...OAI_P].includes(s.ai.backend)?s.ai.backend:"auto";setSeg("#ai-backend",aiBackend);
  {const m=$("#ai-model"),want=s.ai.api_model||"claude-opus-5-5";if(![...m.options].some(o=>o.value===want)){const o=document.createElement("option");o.value=want;o.textContent=want;m.append(o)}m.value=want}
- mark("#ai-model","ai.api_model");
+ mark("#ai-model","ai.api_model");mark("#ai-noai","ai.enabled");mark("#ai-provider-fallback","ai.allow_provider_fallback");syncNoAiUi();syncOaiBox();
  if(s.niche){const nd=$("#n-def");if([...nd.options].some(o=>o.value===s.niche.default))nd.value=s.niche.default}
  mark("#n-def","niche.default");
  const m=S.music||{};$("#a-music").textContent=["emotional","hype","chill"].map(k=>k+": "+(m[k]||0)).join("   ")+((m.emotional||0)+(m.hype||0)+(m.chill||0)===0?"   (no tracks: no music is added)":"");
@@ -473,7 +542,12 @@ const payloads={
  look:()=>({clip:{layouts:{stack:Number(val("#l-stack")),headline:Number(val("#l-headline")),meme:Number(val("#l-meme"))},premise:$("#l-prem").checked,watermark:val("#l-wm"),min_seconds:num("#l-min"),max_seconds:num("#l-max")},captions:{mode:val("#l-caps")}}),
  sound:()=>({audio:{enabled:$("#a-on").checked,loudnorm:$("#a-ln").checked,experiment_share:Number(val("#a-exp"))/100,music_db:Number(val("#a-db"))}}),
  ai:()=>({ai:{launch_mode:$("#i-launch").checked,min_score:num("#i-min")}}),
- aiconn:()=>({ai:{backend:aiBackend,api_model:val("#ai-model")}}),
+ aimode:()=>({ai:{enabled:!$("#ai-noai").checked}}),
+ aiconn:()=>{
+  const o={backend:aiBackend,api_model:val("#ai-model"),openai_model:val("#ai-oai-model"),openai_vision_model:val("#ai-oai-vis"),frames:$("#ai-frames").checked,allow_provider_fallback:$("#ai-provider-fallback").checked};
+  if(aiBackend==="ollama")o.ollama_url=val("#ai-oai-url").trim()||"http://localhost:11434/v1";
+  if(aiBackend==="custom")o.custom_url=val("#ai-oai-url").trim();
+  return {ai:o}},
  niche:()=>({niche:{default:val("#n-def")}}),
  watermark:()=>({watermark:{enabled:$("#wm-on").checked,text:val("#wm-text").trim(),youtube_text:val("#wm-yt").trim(),instagram_text:val("#wm-ig").trim(),style:wmStyle,opacity:Math.round(Number(val("#wm-op"))*100)/100,size:wmSize}})};
 document.querySelectorAll("#cp button[data-save]").forEach(b=>b.onclick=async()=>{
@@ -481,26 +555,208 @@ document.querySelectorAll("#cp button[data-save]").forEach(b=>b.onclick=async()=
  try{const r=await post("/api/settings",payloads[k]());msg("#m-"+k,r.message+((r.notes||[]).length?" ("+r.notes.join("; ")+")":""),r.restart_needed&&r.restart_needed.length?"warn":"ok");await loadSettings();if(k==="niche")await loadNiches();if(k==="aiconn")await loadAi()}
  catch(e){msg("#m-"+k,e.message,"bad")}finally{b.disabled=false}});
 
-// ---------- AI connection (write-only key, backend, model, test)
-async function loadAi(){const d=await j("/api/ai");AI=d;renderAi()}
+// ---------- AI connection (write-only key, backend, OpenAI-compatible discovery, no-AI mode, test)
+const OAI_PROVIDERS=["groq","gemini","ollama","opencode","custom"];
+const OAI_META={
+ groq:{label:"Groq",keyRoute:"groq",ph:"Paste Groq API key (gsk_...)",urlEdit:false,url:"https://api.groq.com/openai/v1",help:"Free tier at console.groq.com"},
+ gemini:{label:"Gemini AI Studio",keyRoute:"gemini",ph:"Paste Gemini API key (AIza... or AQ....)",urlEdit:false,url:"https://generativelanguage.googleapis.com/v1beta/openai",help:"Free tier at aistudio.google.com"},
+ ollama:{label:"Ollama",keyRoute:"ollama",ph:"Optional API key (usually blank for local)",urlEdit:true,url:"http://localhost:11434/v1",help:"Local Ollama OpenAI-compatible endpoint (default http://localhost:11434/v1)"},
+ opencode:{label:"OpenCode Go (Free)",keyRoute:"opencode",ph:"Optional OpenCode API key",urlEdit:false,url:"https://opencode.ai/zen/v1",help:"Only free models (-free or $0 pricing) are shown"},
+ custom:{label:"Custom API",keyRoute:"custom_ai",ph:"Optional API key",urlEdit:true,url:"",help:"Enter any OpenAI-compatible base URL (e.g. http://localhost:8000/v1)"}};
+const AI_MODELS_CACHE={};
+const AI_POOL_PROVIDER_LABELS={
+ anthropic:"Anthropic",groq:"Groq",gemini:"Gemini AI Studio",
+ ollama:"Ollama",opencode:"OpenCode Go",custom:"Custom OpenAI-compatible"
+};
+let aiPoolRequest=0;
+function renderKeyPool(d){
+ const keys=Array.isArray(d.keys)?d.keys:[];
+ const external=Number(d.external_count||0),total=Number(d.effective_count||0);
+ $("#ai-pool-summary").textContent=
+  keys.length+" saved pool key"+(keys.length===1?"":"s")+
+  (external?"; "+external+" additional key"+(external===1?"":"s")+" from existing settings or environment":"")+
+  "; "+total+" unique key"+(total===1?"":"s")+" available to "+(d.label||"this provider")+".";
+ const list=$("#ai-pool-list");
+ if(!keys.length){
+  list.innerHTML='<div class="help">No extra keys saved for this provider yet. Add one above. The existing single-key setting and environment keys remain available.</div>';
+  return;
+ }
+ list.innerHTML=keys.map((k,i)=>`<div class="pool-item">
+  <span class="pool-order">${String(i+1).padStart(2,"0")}</span>
+  <span class="pool-key">${esc(k.label||("Key "+(i+1)))}</span>
+  <span class="pool-actions">
+   <button type="button" class="cbtn sec" data-pool-action="up" data-index="${k.index}" aria-label="Move key ${i+1} up" title="Move up"${i===0?" disabled":""}>↑</button>
+   <button type="button" class="cbtn sec" data-pool-action="down" data-index="${k.index}" aria-label="Move key ${i+1} down" title="Move down"${i===keys.length-1?" disabled":""}>↓</button>
+   <button type="button" class="cbtn dng" data-pool-action="remove" data-index="${k.index}" aria-label="Remove key ${i+1}">Remove</button>
+  </span>
+ </div>`).join("");
+ list.querySelectorAll("[data-pool-action]").forEach(b=>b.onclick=async()=>{
+  const action=b.dataset.poolAction,index=Number(b.dataset.index),provider=val("#ai-pool-provider");
+  const key=keys[index];
+  if(action==="remove"&&!confirm("Remove "+(key?.label||"this key")+" from the "+(d.label||provider)+" pool?"))return;
+  b.disabled=true;
+  try{
+   const r=await post("/api/keys/pool/"+encodeURIComponent(provider)+"/"+(action==="remove"?"remove":"move"),
+    action==="remove"?{index}:{index,direction:action});
+   msg("#ai-pool-msg",r.message||"Key pool updated.","ok");
+   await loadAi();
+  }catch(err){msg("#ai-pool-msg",err.message,"bad");b.disabled=false}
+ });
+}
+async function loadKeyPool(){
+ const provider=val("#ai-pool-provider");
+ if(!provider)return;
+ const request=++aiPoolRequest;
+ $("#ai-pool-list").innerHTML='<div class="help">Loading saved keys...</div>';
+ try{
+  const d=await j("/api/ai/key-pool/"+encodeURIComponent(provider));
+  if(request!==aiPoolRequest||provider!==val("#ai-pool-provider"))return;
+  renderKeyPool(d);
+ }catch(err){
+  if(request!==aiPoolRequest)return;
+  $("#ai-pool-summary").textContent="Could not load this provider's key pool.";
+  $("#ai-pool-list").innerHTML="";
+  msg("#ai-pool-msg",err.message,"bad");
+ }
+}
+$("#ai-pool-provider").addEventListener("change",()=>{
+ aiPoolUserSelected=true;
+ $("#ai-pool-key").value="";
+ syncPoolKeyPlaceholder();
+ msg("#ai-pool-msg","");
+ loadKeyPool();
+});
+$("#ai-pool-form").onsubmit=async e=>{
+ e.preventDefault();
+ const provider=val("#ai-pool-provider"),key=val("#ai-pool-key").trim(),button=$("#ai-pool-add");
+ if(!key){msg("#ai-pool-msg","Paste an API key first.","bad");return}
+ button.disabled=true;msg("#ai-pool-msg","Saving key securely...");
+ try{
+  const r=await post("/api/keys/pool/"+encodeURIComponent(provider)+"/add",{value:key});
+  $("#ai-pool-key").value="";
+  msg("#ai-pool-msg",r.message||"Key pool updated.",r.added?"ok":"warn");
+  await loadAi();
+ }catch(err){$("#ai-pool-key").value="";msg("#ai-pool-msg",err.message,"bad")}
+ finally{button.disabled=false}
+};
+function syncNoAiUi(){
+ const off=$("#ai-noai")&&$("#ai-noai").checked;
+ [$("#ai-conn"),$("#ai-pick-sub")].forEach(x=>{if(!x)return;x.style.opacity=off?"0.45":"1";x.style.pointerEvents=off?"none":"auto"});
+}
+$("#ai-noai").addEventListener("change",syncNoAiUi);
+function fillOaiSelects(models){
+ const textSel=$("#ai-oai-model"),visSel=$("#ai-oai-vis");
+ const wantText=(S&&S.settings&&S.settings.ai&&S.settings.ai.openai_model)||"";
+ const wantVis=(S&&S.settings&&S.settings.ai&&S.settings.ai.openai_vision_model)||"";
+ textSel.replaceChildren();visSel.replaceChildren();
+ const noneOpt=el("option",{value:"",text:"Auto / None (skip images, use local facecam)"});
+ visSel.append(noneOpt);
+ const nonVis=(models||[]).filter(m=>!m.vision),vis=(models||[]).filter(m=>m.vision);
+ if(nonVis.length){
+  const g=document.createElement("optgroup");g.label="Suggested (Text / Non-Vision)";
+  for(const m of nonVis)g.append(el("option",{value:m.id,text:m.label||`${m.id} [Text-only]`}));
+  textSel.append(g);
+ }
+ if(vis.length){
+  const g1=document.createElement("optgroup");g1.label="Vision-Capable";
+  const g2=document.createElement("optgroup");g2.label="Vision-Capable Models";
+  for(const m of vis){
+   g1.append(el("option",{value:m.id,text:m.label||`${m.id} [Vision]`}));
+   g2.append(el("option",{value:m.id,text:m.label||`${m.id} [Vision]`}));
+  }
+  textSel.append(g1);visSel.append(g2);
+ }
+ if(wantText&&![...textSel.options].some(o=>o.value===wantText))textSel.append(el("option",{value:wantText,text:wantText+" (saved)"}));
+ if(wantVis&&![...visSel.options].some(o=>o.value===wantVis))visSel.append(el("option",{value:wantVis,text:wantVis+" (saved)"}));
+ if(!textSel.options.length)textSel.append(el("option",{value:"",text:"Click Discover Models..."}));
+ textSel.value=wantText||((nonVis[0]||vis[0]||{}).id||"");
+ visSel.value=wantVis||"";
+}
+function syncOaiBox(){
+ const isOai=OAI_PROVIDERS.includes(aiBackend);
+ $("#ai-anth-box").hidden=isOai;$("#ai-oai-box").hidden=!isOai;
+ if(!isOai)return;
+ const meta=OAI_META[aiBackend],pinfo=(AI&&AI.providers&&AI.providers[aiBackend])||{};
+ const sAi=(S&&S.settings&&S.settings.ai)||{};
+ $("#ai-oai-url-row").hidden=!meta.urlEdit;
+ $("#ai-oai-url").value=aiBackend==="ollama"?(sAi.ollama_url||meta.url):aiBackend==="custom"?(sAi.custom_url||""):meta.url;
+ $("#ai-oai-url-help").textContent=meta.help;
+ $("#ai-oai-klab").textContent=meta.label+" API key";
+ $("#ai-oai-key").placeholder=pinfo.key_stored?"Paste a new key to replace it":meta.ph;
+ $("#ai-oai-krm").hidden=!pinfo.key_stored;
+ msg("#ai-dmsg","");
+ fillOaiSelects(AI_MODELS_CACHE[aiBackend]||[]);
+}
+let aiPoolUserSelected=false;
+function syncPoolKeyPlaceholder(){
+ const provider=val("#ai-pool-provider");
+ $("#ai-pool-key").placeholder="Paste "+(AI_POOL_PROVIDER_LABELS[provider]||"provider")+" API key";
+}
+async function loadAi(){
+ const d=await j("/api/ai");AI=d;renderAi();
+ if(!aiPoolUserSelected){
+  const provider=d.backend==="api"?"anthropic":(OAI_PROVIDERS.includes(d.backend)?d.backend:"anthropic");
+  $("#ai-pool-provider").value=provider;
+ }
+ syncPoolKeyPlaceholder();
+ await loadKeyPool();
+}
 function renderAi(){const d=AI;if(!d)return;
- const where=d.backend==="api"?"Anthropic API ("+d.api_model+")":d.backend==="cli"?"Claude Code on this computer":"nothing yet";
+ let where="nothing yet";
+ if(!d.enabled)where="No-AI Mode (disabled)";
+ else if(d.backend==="api")where="Anthropic API ("+d.api_model+")";
+ else if(d.backend==="cli")where="Claude Code on this computer";
+ else if(OAI_PROVIDERS.includes(d.backend))where=(OAI_META[d.backend]?.label||d.backend)+" ("+d.model+")";
  let t="Using: "+where+". ";
- t+=d.key_stored?"An API key is saved.":d.key_from_env?"A key is set in the ANTHROPIC_API_KEY environment variable (read only).":"No API key saved.";
- if(d.backend_setting!=="api")t+=d.cli_found?" Claude Code was found.":" Claude Code was not found.";
- if(!d.ready)t+=" Not ready: "+(d.backend==="none"?"add an API key below, or install Claude Code and sign in with `claude`.":d.backend==="api"?"paste an API key below.":"install Claude Code and sign in with `claude`, or switch to API key.");
+ t+=d.allow_provider_fallback?"Cross-provider failover is enabled. ":"Cross-provider failover is off; same-provider key rotation remains active. ";
+ if(!d.enabled){t+="All AI calls are disabled; local senses, Whisper, and MediaPipe handle clipping."}
+ else if(OAI_PROVIDERS.includes(d.backend)){
+  const p=(d.providers&&d.providers[d.backend])||{},parts=[];
+  if(p.pool_key_count)parts.push(p.pool_key_count+" key"+(p.pool_key_count===1?"":"s")+" saved in the API pool.");
+  if(p.key_stored)parts.push("A separate single API key is saved.");
+  else if(p.key_from_env)parts.push("API key(s) are configured through the environment.");
+  if(!parts.length)parts.push(p.key_required?"No API key saved yet.":"No key required.");
+  t+=parts.join(" ");
+ }else{
+  const parts=[];
+  if(d.pool_key_count)parts.push(d.pool_key_count+" additional key"+(d.pool_key_count===1?"":"s")+" saved in the API pool.");
+  if(d.key_stored)parts.push("A separate Anthropic API key is saved.");
+  else if(d.key_from_env)parts.push("API key(s) are configured through the environment (read only).");
+  if(!parts.length)parts.push("No Anthropic API key saved.");
+  t+=parts.join(" ");
+  if(d.backend_setting!=="api")t+=d.cli_found?" Claude Code was found.":" Claude Code was not found.";
+ }
+ if(d.enabled&&!d.ready)t+=" Not ready: configure a key/URL or switch provider.";
  $("#ai-state").textContent=t;
- $("#ai-krm").hidden=!d.key_stored;$("#ai-key").placeholder=d.key_stored?"Paste a new key to replace it":"Paste key (sk-ant-...)"}
-$("#ai-backend").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;aiBackend=b.dataset.v;setSeg("#ai-backend",aiBackend)});
+ $("#ai-krm").hidden=!d.key_stored;$("#ai-key").placeholder=d.key_stored?"Paste a new key to replace it":"Paste key (sk-ant-...)";
+ syncNoAiUi();syncOaiBox()}
+$("#ai-backend").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;aiBackend=b.dataset.v;setSeg("#ai-backend",aiBackend);syncOaiBox()});
 $("#ai-backend").addEventListener("keydown",e=>{if(!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key))return;const bs=[...$("#ai-backend").querySelectorAll("button")],i=bs.indexOf(document.activeElement);if(i<0)return;e.preventDefault();
- const n=bs[(i+(e.key==="ArrowLeft"||e.key==="ArrowUp"?-1:1)+bs.length)%bs.length];aiBackend=n.dataset.v;setSeg("#ai-backend",aiBackend);n.focus()});
+ const n=bs[(i+(e.key==="ArrowLeft"||e.key==="ArrowUp"?-1:1)+bs.length)%bs.length];aiBackend=n.dataset.v;setSeg("#ai-backend",aiBackend);syncOaiBox();n.focus()});
 $("#ai-kform").onsubmit=async e=>{e.preventDefault();const b=$("#ai-kbtn"),v=val("#ai-key").trim();if(!v){msg("#ai-kmsg","Paste the key first.","bad");return}
  b.disabled=true;msg("#ai-kmsg","Saving...");
  try{await post("/api/keys/anthropic",{value:v});$("#ai-key").value="";msg("#ai-kmsg","Saved. The key is stored and will not be shown again.","ok");await loadAi()}catch(err){msg("#ai-kmsg",err.message,"bad")}finally{b.disabled=false}};
 $("#ai-krm").onclick=async()=>{if(!confirm("Remove the stored Anthropic API key?"))return;
  try{await post("/api/keys/anthropic/remove",{});msg("#ai-kmsg","Removed.","ok");await loadAi()}catch(err){msg("#ai-kmsg",err.message,"bad")}};
-$("#ai-test").onclick=async()=>{const b=$("#ai-test");b.disabled=true;msg("#ai-tmsg","Saving your choices and asking Claude (about 10 seconds)...");
- try{await post("/api/settings",payloads.aiconn());await loadSettings();await loadAi();const r=await post("/api/ai/test",{});msg("#ai-tmsg","It works: "+(r.backend==="api"?"Anthropic API, "+r.model:"Claude Code, "+r.model),"ok")}
+$("#ai-oai-kform").onsubmit=async e=>{e.preventDefault();const meta=OAI_META[aiBackend];if(!meta)return;
+ const b=$("#ai-oai-kbtn"),v=val("#ai-oai-key").trim();if(!v){msg("#ai-oai-kmsg","Paste the key first.","bad");return}
+ b.disabled=true;msg("#ai-oai-kmsg","Saving...");
+ try{await post("/api/keys/"+meta.keyRoute,{value:v});$("#ai-oai-key").value="";msg("#ai-oai-kmsg","Saved.","ok");await loadAi()}catch(err){msg("#ai-oai-kmsg",err.message,"bad")}finally{b.disabled=false}};
+$("#ai-oai-krm").onclick=async()=>{const meta=OAI_META[aiBackend];if(!meta||!confirm("Remove the stored "+meta.label+" API key?"))return;
+ try{await post("/api/keys/"+meta.keyRoute+"/remove",{});msg("#ai-oai-kmsg","Removed.","ok");await loadAi()}catch(err){msg("#ai-oai-kmsg",err.message,"bad")}};
+$("#ai-discover").onclick=async()=>{const b=$("#ai-discover");if(!OAI_PROVIDERS.includes(aiBackend))return;
+ b.disabled=true;msg("#ai-dmsg","Discovering models...");
+ try{
+  const body={provider:aiBackend};
+  if(OAI_META[aiBackend].urlEdit)body.base_url=val("#ai-oai-url").trim();
+  const r=await post("/api/ai/models",body);
+  AI_MODELS_CACHE[aiBackend]=r.models||[];
+  fillOaiSelects(AI_MODELS_CACHE[aiBackend]);
+  const nv=AI_MODELS_CACHE[aiBackend].filter(m=>!m.vision).length,v=AI_MODELS_CACHE[aiBackend].filter(m=>m.vision).length;
+  msg("#ai-dmsg",`Found ${AI_MODELS_CACHE[aiBackend].length} models (${v} vision, ${nv} text-only).`,"ok");
+ }catch(err){msg("#ai-dmsg",err.message,"bad")}finally{b.disabled=false}};
+$("#ai-test").onclick=async()=>{const b=$("#ai-test");b.disabled=true;msg("#ai-tmsg","Saving your choices and testing AI...");
+ try{await post("/api/settings",payloads.aiconn());await loadSettings();await loadAi();const r=await post("/api/ai/test",{});msg("#ai-tmsg","It works: "+r.backend+", "+r.model,"ok")}
  catch(err){msg("#ai-tmsg",err.message,"bad")}finally{b.disabled=false}};
 
 // ---------- streams

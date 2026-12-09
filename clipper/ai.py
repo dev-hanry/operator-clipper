@@ -258,30 +258,134 @@ def extract_json(text: str) -> dict | None:
 # it can be found, else the AI is unavailable) | "cli" | "api". Everything that talks to Claude goes through
 # run_claude / run_claude_raw below; their return contracts are the same for both backends.
 KEY_SECRET = "anthropic:api_key"
-BACKENDS = ("auto", "cli", "api")
+OPENAI_PROVIDERS = {
+    "groq": {"label": "Groq", "base_url": "https://api.groq.com/openai/v1", "secret": "groq:api_key",
+             "env": "GROQ_API_KEY", "key_required": True, "default_model": "llama-3.3-70b-versatile",
+             "default_vision_model": "meta-llama/llama-4-scout-17b-16e-instruct"},
+    "gemini": {"label": "Gemini AI Studio", "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+               "secret": "gemini:api_key", "env": "GEMINI_API_KEY", "key_required": True,
+               "default_model": "gemini-2.5-flash", "default_vision_model": "gemini-2.5-flash"},
+    "ollama": {"label": "Ollama", "base_url": "http://localhost:11434/v1", "secret": "ollama:api_key",
+               "env": "OLLAMA_API_KEY", "key_required": False, "default_model": "", "default_vision_model": ""},
+    "opencode": {"label": "OpenCode Go (Free)", "base_url": "https://opencode.ai/zen/v1", "secret": "opencode:api_key",
+                 "env": "OPENCODE_API_KEY", "key_required": False, "free_only": True,
+                 "default_model": "", "default_vision_model": ""},
+    "custom": {"label": "Custom OpenAI-Compatible", "base_url": "", "secret": "custom_ai:api_key",
+               "env": "OPENAI_API_KEY", "key_required": False, "default_model": "", "default_vision_model": ""},
+}
+BACKENDS = ("auto", "cli", "api", *OPENAI_PROVIDERS.keys())
 DEFAULT_API_MODEL = "claude-opus-5-5"
 API_MODEL_ALIASES = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-5-5"}
 FALLBACK_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2")   # models that take the server-side fallback beta
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 API_MAX_TOKENS = 16000
-UNAVAILABLE_MSG = ("The AI is not connected. In Settings > AI add an Anthropic API key, or install Claude Code "
-                   "(npm install -g @anthropic-ai/claude-code) and sign in with `claude`.")
+UNAVAILABLE_MSG = ("The AI is not connected. In Settings > AI add an Anthropic API key, connect a free/OpenAI-compatible "
+                   "provider (Groq, Gemini AI Studio, Ollama, OpenCode Go, or Custom), or install Claude Code.")
 AUTH_MSG = "Anthropic rejected the API key: replace it in Settings > AI"
 
+_NON_CHAT_RX = re.compile(r"(whisper|tts|embedding|rerank|moderation|guard|dall-e|imagen|veo|lyria|audio-only)", re.I)
+_VISION_RX = re.compile(
+    r"(vision|[-_/]vl\b|vl[-_/]|llava|moondream|minicpm-v|bakllava|pixtral|"
+    r"gemini-(?:1\.5|2|3|pro|flash|exp)|gemma-?3|llama-3\.2-(?:11b|90b)|"
+    r"llama-4-(?:scout|maverick)|mistral-small-3\.[12]|gpt-4o|gpt-4-turbo|gpt-4\.1|gpt-5|"
+    r"claude-[345]|kimi-k2\.5|internvl|cogvlm|phi-3\.5-vision|phi-4-multimodal)", re.I)
 
-def stored_api_key() -> str | None:
-    """The key saved in the secret store (never returned to a person; only this module sends it to Anthropic)."""
+
+def stored_api_key(secret_name: str = KEY_SECRET) -> str | None:
+    """The key saved in the secret store (never returned to a person; only this module sends it to the provider)."""
     from . import secrets
     try:
-        return secrets.get(KEY_SECRET) or None
+        return secrets.get(secret_name) or None
     except Exception:  # noqa: BLE001  (locked keychain, bad backend setting)
         return None
 
 
 def api_key() -> str | None:
-    """The stored key, else the ANTHROPIC_API_KEY environment variable (read only), else None."""
+    """The legacy Anthropic key, else the single-key environment variable.
+
+    Do not fold the multi-key pool into this return value: callers pass this
+    value to api_pool.keys_for(), which must still receive the legacy key when
+    a separate editable pool is also configured.
+    """
     import os
-    return stored_api_key() or (os.environ.get("ANTHROPIC_API_KEY", "").strip() or None)
+    return stored_api_key(KEY_SECRET) or (os.environ.get("ANTHROPIC_API_KEY", "").strip() or None)
+
+
+def provider_key(provider: str) -> str | None:
+    """The legacy single key for an OpenAI-compatible provider."""
+    import os
+    spec = OPENAI_PROVIDERS.get(provider)
+    if not spec:
+        return None
+    return stored_api_key(spec["secret"]) or (os.environ.get(spec["env"], "").strip() or None)
+
+
+def _provider_has_keys(provider: str, legacy_key: str | None, env_name: str) -> bool:
+    """Check the complete pool without replacing the separately stored legacy key."""
+    from . import api_pool
+    try:
+        return bool(api_pool.keys_for(provider, legacy_key, env_name))
+    except Exception:  # noqa: BLE001 - preserve legacy behaviour if the secret store is unavailable
+        return bool(legacy_key)
+
+
+def provider_base_url(provider: str, cfg) -> str:
+    """Base URL (without trailing slash) for an OpenAI-compatible provider."""
+    spec = OPENAI_PROVIDERS.get(provider) or {}
+    if provider == "ollama":
+        u = str(getattr(cfg.ai, "ollama_url", "") or spec.get("base_url", "")).strip()
+    elif provider == "custom":
+        u = str(getattr(cfg.ai, "custom_url", "") or "").strip()
+    else:
+        u = str(spec.get("base_url", "")).strip()
+    return u.rstrip("/")
+
+
+def is_free_model(model_obj: dict | str, provider: str = "") -> bool:
+    """True when a model ID ends in -free / :free or its input/output token pricing is $0."""
+    if isinstance(model_obj, str):
+        mid, obj = model_obj, {}
+    else:
+        obj = model_obj or {}
+        mid = str(obj.get("id") or obj.get("name") or "")
+    low = mid.lower()
+    if low.endswith("-free") or low.endswith(":free"):
+        return True
+    if obj.get("free") is True:
+        return True
+    pricing = obj.get("pricing")
+    if isinstance(pricing, dict) and pricing:
+        vals = []
+        for k in ("prompt", "completion", "input", "output"):
+            if k in pricing and pricing[k] is not None:
+                try:
+                    vals.append(float(str(pricing[k]).lstrip("$")))
+                except (TypeError, ValueError):
+                    return False
+        if vals and all(v == 0.0 for v in vals):
+            return True
+    return False
+
+
+def is_vision_model(model_id: str, model_obj: dict | None = None) -> bool:
+    """Best-effort check whether an OpenAI-compatible model accepts image inputs."""
+    mid = str(model_id or "")
+    if not mid or _NON_CHAT_RX.search(mid):
+        return False
+    obj = model_obj or {}
+    caps = obj.get("capabilities")
+    if isinstance(caps, dict) and "vision" in caps:
+        return bool(caps["vision"])
+    for k in ("input_modalities", "modalities"):
+        m = obj.get(k)
+        if isinstance(m, (list, tuple)) and any(str(x).lower() in ("image", "vision") for x in m):
+            return True
+    arch = obj.get("architecture")
+    if isinstance(arch, dict):
+        mod = str(arch.get("modality") or "")
+        if "image" in mod.lower():
+            return True
+    return bool(_VISION_RX.search(mid))
 
 
 def cli_found(cfg) -> bool:
@@ -296,13 +400,24 @@ def backend_setting(cfg) -> str:
 
 
 def active_backend(cfg) -> str:
-    """"api", "cli" or "none" (nothing usable is configured)."""
+    """"api", "cli", an OpenAI-compatible provider name, or "none"."""
     want = backend_setting(cfg)
-    if want in ("api", "cli"):
+    if want != "auto":
         return want
-    if api_key():
+    if _provider_has_keys("anthropic", api_key(), "ANTHROPIC_API_KEY"):
         return "api"
-    return "cli" if cli_found(cfg) else "none"
+    # Prefer configured API providers over the local CLI so multi-provider
+    # rollover remains available when the primary provider is exhausted.
+    for p in ("groq", "gemini", "opencode", "ollama", "custom"):
+        spec = OPENAI_PROVIDERS[p]
+        local_ollama_ready = (p == "ollama" and bool(str(getattr(cfg.ai, "ollama_url", "") or "").strip())
+                              and bool(openai_models(cfg, p)[0]))
+        has_keys = _provider_has_keys(p, provider_key(p), spec.get("env", ""))
+        if has_keys or (p == "custom" and provider_base_url("custom", cfg)) or local_ollama_ready:
+            return p
+    if cli_found(cfg):
+        return "cli"
+    return "none"
 
 
 def api_model(cfg) -> str:
@@ -310,17 +425,91 @@ def api_model(cfg) -> str:
     return API_MODEL_ALIASES.get(m.lower(), m)
 
 
+def openai_models(cfg, provider: str, *, use_provider_default: bool = False) -> tuple[str, str]:
+    """(text_model, vision_model) for a provider.
+
+    The Settings model fields belong to the selected primary provider. A
+    fallback provider must use its own known defaults instead of receiving a
+    model ID that may not exist on that provider.
+    """
+    spec = OPENAI_PROVIDERS.get(provider) or {}
+    if use_provider_default:
+        text_m = str(spec.get("default_model", "")).strip()
+        vis_m = str(spec.get("default_vision_model", "")).strip()
+    else:
+        text_m = str(getattr(cfg.ai, "openai_model", "") or spec.get("default_model", "")).strip()
+        vis_m = str(getattr(cfg.ai, "openai_vision_model", "") or "").strip()
+        if not vis_m:
+            if text_m and is_vision_model(text_m):
+                vis_m = text_m
+            elif spec.get("default_vision_model"):
+                vis_m = spec["default_vision_model"]
+    return text_m or vis_m, vis_m
+
+
 def status(cfg) -> dict:
-    """What the Settings > AI block shows. Never contains the key; makes no network call."""
+    """What the Settings > AI block shows. Never contains any key; makes no network call."""
     import os
     act = active_backend(cfg)
     stored = stored_api_key() is not None
     env = bool(os.environ.get("ANTHROPIC_API_KEY", "").strip())
     cli = cli_found(cfg)
-    ready = (act == "api" and (stored or env)) or (act == "cli" and cli)
-    return {"configured": stored or env, "key_stored": stored, "key_from_env": env and not stored,
+    from . import api_pool
+    anth_legacy = stored_api_key(KEY_SECRET) or (os.environ.get("ANTHROPIC_API_KEY", "").strip() or None)
+    try:
+        anthropic_pool_count = len(api_pool.stored_keys("anthropic"))
+        anthropic_effective_count = len(api_pool.keys_for("anthropic", anth_legacy, "ANTHROPIC_API_KEY"))
+    except Exception:  # noqa: BLE001 - status must remain available if the secret store is locked
+        anthropic_pool_count = anthropic_effective_count = 0
+    providers = {}
+    for p, spec in OPENAI_PROVIDERS.items():
+        pk_stored = stored_api_key(spec["secret"]) is not None
+        pk_env = bool(os.environ.get(spec["env"], "").strip())
+        multi_env = bool(os.environ.get(p.upper().replace("-", "_") + "_API_KEYS", "").strip())
+        try:
+            pool_count = len(api_pool.stored_keys(p))
+            effective_count = len(api_pool.keys_for(p, stored_api_key(spec["secret"]) or
+                                                    (os.environ.get(spec["env"], "").strip() or None), spec["env"]))
+        except Exception:  # noqa: BLE001 - status must remain available if the secret store is locked
+            pool_count = effective_count = 0
+        providers[p] = {
+            "label": spec["label"],
+            "key_stored": pk_stored,
+            "key_from_env": (pk_env or multi_env) and not pk_stored,
+            "pool_key_count": pool_count,
+            "effective_key_count": effective_count,
+            "configured": pk_stored or pk_env or multi_env or pool_count > 0 or effective_count > 0,
+            "key_required": bool(spec.get("key_required")),
+            "base_url": provider_base_url(p, cfg),
+        }
+    if act == "api":
+        ready = stored or env or anthropic_effective_count > 0
+        cur_model = api_model(cfg)
+    elif act == "cli":
+        ready = cli
+        cur_model = str(cfg.ai.model)
+    elif act in OPENAI_PROVIDERS:
+        pinfo = providers[act]
+        ready = bool(pinfo["base_url"]) and (not pinfo["key_required"] or pinfo["configured"])
+        cur_model = openai_models(cfg, act)[0] or "(select model)"
+    else:
+        ready = False
+        cur_model = str(cfg.ai.model)
+    text_m, vis_m = openai_models(cfg, act) if act in OPENAI_PROVIDERS else ("", "")
+    active_provider_configured = bool(act in providers and providers[act]["configured"])
+    return {"configured": stored or env or anthropic_effective_count > 0 or active_provider_configured, "key_stored": stored,
+            "key_from_env": (env or bool(os.environ.get("ANTHROPIC_API_KEYS", "").strip())) and not stored,
+            "pool_key_count": anthropic_pool_count, "effective_key_count": anthropic_effective_count,
+            "allow_provider_fallback": bool(getattr(cfg.ai, "allow_provider_fallback", False)),
             "backend_setting": backend_setting(cfg), "backend": act, "cli_found": cli, "ready": bool(ready),
-            "model": api_model(cfg) if act == "api" else str(cfg.ai.model), "api_model": api_model(cfg),
+            "model": cur_model, "api_model": api_model(cfg),
+            "openai_model": str(getattr(cfg.ai, "openai_model", "") or ""),
+            "openai_vision_model": str(getattr(cfg.ai, "openai_vision_model", "") or ""),
+            "effective_openai_model": text_m, "effective_openai_vision_model": vis_m,
+            "ollama_url": provider_base_url("ollama", cfg),
+            "custom_url": provider_base_url("custom", cfg),
+            "frames": bool(getattr(cfg.ai, "frames", True)),
+            "providers": providers,
             "enabled": bool(cfg.ai.enabled)}
 
 
@@ -330,29 +519,33 @@ def _api_error_text(e: Exception) -> str:
 
 
 def _run_api(cfg, prompt: str, image: Path | None = None, raw: bool = False):
-    """One Messages API call with the official SDK. The frame contact sheet goes first, then the prompt."""
+    """Call Anthropic with automatic rotation across the configured Anthropic key pool."""
     import base64
     import anthropic
-    from . import secrets
-    key = api_key()
-    if not key:
+    from . import secrets, api_pool
+    keys = api_pool.keys_for("anthropic", api_key(), "ANTHROPIC_API_KEY")
+    if not keys:
         raise RuntimeError("No Anthropic API key: add one in Settings > AI (or set ANTHROPIC_API_KEY).")
     secrets.prime([KEY_SECRET])
-    secrets._remember(key)          # scrub() knows it even when it came from the environment
     model = api_model(cfg)
     content: list = []
     if image:
         content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
                                                     "data": base64.b64encode(Path(image).read_bytes()).decode()}})
     content.append({"type": "text", "text": prompt})
-    client = anthropic.Anthropic(api_key=key, max_retries=2, timeout=float(cfg.ai.timeout_seconds))
     kw = dict(model=model, max_tokens=API_MAX_TOKENS, output_config={"effort": "medium"},
-              messages=[{"role": "user", "content": content}])   # no thinking / temperature: adaptive thinking is on by itself
-    try:
+              messages=[{"role": "user", "content": content}])
+
+    def _request(active_key):
+        secrets._remember(active_key)
+        # Disable SDK retries so a retryable failure moves to the next pooled key immediately.
+        client = anthropic.Anthropic(api_key=active_key, max_retries=0, timeout=float(cfg.ai.timeout_seconds))
         if model in FALLBACK_MODELS:
-            resp = client.beta.messages.create(betas=[FALLBACK_BETA], fallbacks="default", **kw)
-        else:
-            resp = client.messages.create(**kw)
+            return client.beta.messages.create(betas=[FALLBACK_BETA], fallbacks="default", **kw)
+        return client.messages.create(**kw)
+
+    try:
+        resp = api_pool.call_with_rotation("anthropic", keys, _request)
     except anthropic.AuthenticationError:
         raise RuntimeError(AUTH_MSG) from None
     except anthropic.RateLimitError as e:
@@ -366,15 +559,14 @@ def _run_api(cfg, prompt: str, image: Path | None = None, raw: bool = False):
         det = getattr(resp, "stop_details", None)
         cat = getattr(det, "category", None) if det is not None else None
         raise RuntimeError("Claude declined this request" + (f" ({cat})" if cat else ""))
-    text = "".join(getattr(b, "text", "") or "" for b in (getattr(resp, "content", None) or [])
-                   if getattr(b, "type", None) == "text")
+    text = "".join(getattr(block, "text", "") or "" for block in (getattr(resp, "content", None) or [])
+                   if getattr(block, "type", None) == "text")
     if raw:
         return text
     obj = extract_json(text)
     if obj is None:
         raise ValueError(f"no JSON in claude reply: {text[:200]!r}")
     return obj
-
 
 def _run_cli(cfg, prompt: str, image: Path | None = None, raw: bool = False):
     """Run `claude -p` headless from a neutral cwd with ALL tools disabled. Raises on any failure.
@@ -433,14 +625,198 @@ def _run_cli(cfg, prompt: str, image: Path | None = None, raw: bool = False):
     return obj
 
 
+def _http_json(url: str, method: str = "GET", body: dict | None = None, key: str | None = None,
+               timeout: float = 30.0) -> dict:
+    """Minimal JSON HTTP helper using stdlib urllib (never logs or leaks the key)."""
+    import urllib.error
+    import urllib.request
+    from . import secrets
+    headers = {"Accept": "application/json", "User-Agent": "operator-clipper/1.0"}
+    if key:
+        secrets._remember(key)
+        headers["Authorization"] = f"Bearer {key}"
+    data = None
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(body).encode("utf-8")
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as e:
+        err_body = ""
+        try:
+            err_body = e.read().decode("utf-8", errors="replace")[:300]
+        except Exception:  # noqa: BLE001
+            pass
+        raise RuntimeError(f"HTTP {e.code}: {secrets.scrub(err_body or e.reason)}") from None
+    except urllib.error.URLError as e:
+        raise RuntimeError(f"Connection failed: {secrets.scrub(str(e.reason))}") from None
+    try:
+        return json.loads(raw)
+    except ValueError as e:
+        raise RuntimeError(f"Invalid JSON from provider ({e}): {raw[:200]!r}") from None
+
+
+def discover_models(cfg, provider: str, base_url: str | None = None, api_key_override: str | None = None) -> list[dict]:
+    """Query <base_url>/models and return [{id, vision, label, free}].
+    For OpenCode Go (`opencode`), only free models (-free / $0 pricing) are returned."""
+    if provider not in OPENAI_PROVIDERS:
+        raise ValueError(f"Unsupported provider for model discovery: {provider}")
+    spec = OPENAI_PROVIDERS[provider]
+    url = (base_url or provider_base_url(provider, cfg)).strip().rstrip("/")
+    if not url:
+        raise RuntimeError(f"{spec['label']}: enter a Base URL first.")
+    key = (api_key_override or "").strip() or provider_key(provider)
+    if spec.get("key_required") and not key:
+        raise RuntimeError(f"{spec['label']}: save an API key first.")
+    data = _http_json(f"{url}/models", method="GET", key=key, timeout=20.0)
+    raw_items = data.get("data") if isinstance(data, dict) else data
+    if not isinstance(raw_items, list) and isinstance(data, dict) and isinstance(data.get("models"), list):
+        raw_items = data["models"]
+    if not isinstance(raw_items, list):
+        return []
+    out, seen = [], set()
+    for item in raw_items:
+        if isinstance(item, str):
+            mid, obj = item, {"id": item}
+        elif isinstance(item, dict):
+            mid = str(item.get("id") or item.get("name") or "").strip()
+            obj = item
+        else:
+            continue
+        if not mid or mid in seen or _NON_CHAT_RX.search(mid):
+            continue
+        free = is_free_model(obj, provider)
+        if spec.get("free_only") and not free:
+            continue
+        seen.add(mid)
+        vis = is_vision_model(mid, obj)
+        out.append({
+            "id": mid,
+            "vision": vis,
+            "free": free,
+            "label": f"{mid} [{'Vision' if vis else 'Text-only'}]",
+        })
+    out.sort(key=lambda x: (not x["vision"], x["id"].lower()))
+    return out
+
+
+def _strip_think(text: str) -> str:
+    return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
+
+
+def _run_openai(cfg, provider: str, prompt: str, image: Path | None = None, raw: bool = False,
+                *, use_provider_default: bool = False):
+    """Call an OpenAI-compatible provider with automatic rotation across its key pool."""
+    import base64
+    from . import secrets, api_pool
+    spec = OPENAI_PROVIDERS[provider]
+    url = provider_base_url(provider, cfg)
+    if not url:
+        raise RuntimeError(f"{spec['label']}: Base URL is not set in Settings > AI.")
+    keys = api_pool.keys_for(provider, provider_key(provider), spec.get("env"))
+    if spec.get("key_required") and not keys:
+        raise RuntimeError(f"No {spec['label']} API key: add one in Settings > AI.")
+    if keys:
+        secrets.prime([spec["secret"]])
+        for active_key in keys:
+            secrets._remember(active_key)
+    text_model, vis_model = openai_models(cfg, provider, use_provider_default=use_provider_default)
+    use_image = image is not None and bool(getattr(cfg.ai, "frames", True)) and bool(vis_model)
+    model = vis_model if use_image else text_model
+    if not model:
+        raise RuntimeError(f"No model selected for {spec['label']}: pick one in Settings > AI.")
+
+    def _call(with_image: bool, mdl: str, active_key: str | None) -> dict:
+        if with_image:
+            b64 = base64.b64encode(Path(image).read_bytes()).decode()
+            content: list | str = [
+                {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
+                {"type": "text", "text": prompt},
+            ]
+        else:
+            content = prompt
+        body = {"model": mdl, "messages": [{"role": "user", "content": content}], "temperature": 0.3}
+        return _http_json(f"{url}/chat/completions", method="POST", body=body, key=active_key,
+                          timeout=float(cfg.ai.timeout_seconds))
+
+    try:
+        resp = api_pool.call_with_rotation(provider, keys,
+                                           lambda active_key: _call(use_image, model, active_key))
+    except RuntimeError as e:
+        if use_image and text_model and ("HTTP 400" in str(e) or "HTTP 422" in str(e)):
+            log.warning("%s model %s rejected image input (%s); retrying text-only with %s",
+                        provider, model, str(e)[:120], text_model)
+            resp = api_pool.call_with_rotation(provider, keys,
+                                               lambda active_key: _call(False, text_model, active_key))
+        else:
+            raise
+    choices = resp.get("choices") or []
+    if not choices:
+        raise RuntimeError(f"{spec['label']} returned no choices")
+    msg = (choices[0].get("message") or {}).get("content")
+    if isinstance(msg, list):
+        text = "".join(str(part.get("text") or "") for part in msg if isinstance(part, dict))
+    else:
+        text = str(msg or "")
+    text = _strip_think(text)
+    if raw:
+        return text
+    obj = extract_json(text)
+    if obj is None:
+        raise ValueError(f"no JSON in {spec['label']} reply: {text[:200]!r}")
+    return obj
+
 def run_claude(cfg, prompt: str, stop=None, image: Path | None = None, raw: bool = False):
-    """Ask Claude (API key or Claude Code CLI, see ai.backend). Returns the parsed JSON object, or the reply text with
-    raw=True. Raises on any failure (callers fall back to the heuristic)."""
+    """Ask the configured AI (Anthropic API, Claude Code CLI, or OpenAI-compatible provider).
+    Returns the parsed JSON object, or the reply text with raw=True. Raises on any failure."""
     act = active_backend(cfg)
-    if act == "api":
-        return _run_api(cfg, prompt, image, raw)
     if act == "cli":
         return _run_cli(cfg, prompt, image, raw)
+    if act not in ("api", *OPENAI_PROVIDERS.keys()):
+        raise RuntimeError(UNAVAILABLE_MSG)
+
+    from . import api_pool
+    primary = act
+    candidates = [primary]
+    # Cross-provider fallback can send prompt and frame content to another
+    # company and may incur separate charges. It is disabled unless the user
+    # explicitly opts in through Settings > AI.
+    if bool(getattr(cfg.ai, "allow_provider_fallback", False)):
+        # A manually selected model belongs only to the primary provider.
+        # Each fallback resolves its own known defaults.
+        fallback_order = ["api", *OPENAI_PROVIDERS.keys()]
+        candidates.extend(p for p in fallback_order if p != primary)
+
+    last_error = None
+    for candidate in candidates:
+        if candidate == "api":
+            if not _provider_has_keys("anthropic", api_key(), "ANTHROPIC_API_KEY"):
+                continue
+        else:
+            spec = OPENAI_PROVIDERS[candidate]
+            if not provider_base_url(candidate, cfg):
+                continue
+            if spec.get("key_required") and not api_pool.keys_for(candidate, provider_key(candidate), spec.get("env")):
+                continue
+            use_provider_default = candidate != primary
+            if not openai_models(cfg, candidate, use_provider_default=use_provider_default)[0]:
+                continue
+        try:
+            if candidate == "api":
+                return _run_api(cfg, prompt, image, raw)
+            return _run_openai(cfg, candidate, prompt, image, raw,
+                                use_provider_default=(candidate != primary))
+        except Exception as error:
+            last_error = error
+            if not api_pool.retryable_error(error):
+                raise
+            log.warning("AI provider %s is unavailable or exhausted; trying the next configured provider", candidate)
+    if last_error is not None:
+        raise last_error
+    if primary == "api" and not _provider_has_keys("anthropic", api_key(), "ANTHROPIC_API_KEY"):
+        raise RuntimeError("No Anthropic API key: add one in Settings > AI (or set ANTHROPIC_API_KEY).")
     raise RuntimeError(UNAVAILABLE_MSG)
 
 
@@ -449,11 +825,17 @@ def run_claude_raw(cfg, prompt: str, image: Path | None = None) -> str:
 
 
 def check_connection(cfg) -> dict:
-    """One tiny real call for the Settings > AI "Test AI" button (the only paid call outside clip judging).
+    """One tiny real call for the Settings > AI "Test AI" button.
     Returns {"ok": True, "backend", "model", "reply"}; raises with a scrubbed message on failure."""
     act = active_backend(cfg)
     reply = run_claude_raw(cfg, "Reply with the single word: pong").strip()
-    return {"ok": True, "backend": act, "model": api_model(cfg) if act == "api" else str(cfg.ai.model), "reply": reply[:40]}
+    if act == "api":
+        mdl = api_model(cfg)
+    elif act in OPENAI_PROVIDERS:
+        mdl = openai_models(cfg, act)[0]
+    else:
+        mdl = str(cfg.ai.model)
+    return {"ok": True, "backend": act, "model": mdl, "reply": reply[:40]}
 
 
 FACECAM_PROMPT = ('This is a frame from a live stream. Find the streamer\'s webcam / facecam overlay (the box showing the '
@@ -464,6 +846,11 @@ FACECAM_PROMPT = ('This is a frame from a live stream. Find the streamer\'s webc
 
 def detect_facecam(cfg, frame: Path):
     """[x, y, w, h] fractions of the streamer's webcam in `frame`, or None. Raises on CLI failure."""
+    act = active_backend(cfg)
+    if act in OPENAI_PROVIDERS:
+        _text_m, vis_m = openai_models(cfg, act)
+        if not vis_m or not getattr(cfg.ai, "frames", True):
+            return None
     obj = run_claude_raw(cfg, FACECAM_PROMPT, image=frame)
     m = re.search(r"\{.*\}", obj, re.S)
     if not m:
@@ -852,15 +1239,17 @@ def validate(obj: dict, ctx: dict, cfg) -> dict:
 
 # ---------------------------------------------------------------------------------- heuristic fallback
 def heuristic_range(ctx: dict, cfg) -> tuple[float, float]:
-    """Tight cut: start ~11 s before the spike (the payoff is usually 3 to 15 s before it), extended back to a
-    sentence start (max 15 s before); end ~4 s after the spike (earlier if chat drops below 50% of its peak),
+    """Tight cut: start ~11 s before the spike (or senses attention peak), extended back to a
+    sentence start (max 15 s before); end ~4 s after the peak (earlier if chat drops below 50% of its peak),
     snapped to word boundaries and min/max."""
     lo, hi = _limits(cfg, _pack(ctx, cfg))
     wlen, spike, words = ctx["window_len"], ctx["spike_rel"], ctx.get("words", [])
-    start = max(0.0, spike - 11.0)
-    lo_limit = max(0.0, spike - 15.0)
+    senses_pk = ctx.get("senses_peak")
+    anchor = float(senses_pk) if (senses_pk is not None and abs(float(senses_pk) - spike) <= 18.0) else spike
+    start = max(0.0, anchor - 11.0)
+    lo_limit = max(0.0, anchor - 15.0)
     if words:
-        # if the start mark falls inside a sentence, walk back to that sentence's first word (max 15 s before spike)
+        # if the start mark falls inside a sentence, walk back to that sentence's first word (max 15 s before anchor)
         idx = max((i for i, w in enumerate(words) if w[1] <= start), default=None)
         if idx is not None and words[idx][2] > start - 0.5:
             i = idx
@@ -869,15 +1258,47 @@ def heuristic_range(ctx: dict, cfg) -> tuple[float, float]:
             if words[i][1] >= lo_limit:
                 start = max(0.0, words[i][1] - 0.15)
     tl = ctx.get("timeline", [])
-    peak = max((r["count"] for r in tl if abs(r["t"] - spike) <= 10), default=0)
+    peak = max((r["count"] for r in tl if abs(r["t"] - anchor) <= 10), default=0)
     after = 4.0
     if peak:
         for r in sorted(tl, key=lambda r: r["t"]):
-            if r["t"] >= spike and r["count"] < 0.5 * peak:
-                after = min(after, max(2.0, r["t"] - spike))
+            if r["t"] >= anchor and r["count"] < 0.5 * peak:
+                after = min(after, max(2.0, r["t"] - anchor))
                 break
-    end = min(wlen, spike + after)
+    end = min(wlen, anchor + after)
     return snap_range(start, end, words, wlen, lo, hi)
+
+
+def heuristic_score(ctx: dict) -> float:
+    """Local 1-10 score from senses signals, audio z-score, and chat spike intensity when AI is off."""
+    score = 5.0
+    tl = ctx.get("timeline") or []
+    max_z = max((r["audio_z"] for r in tl if r.get("audio_z") is not None), default=0.0)
+    if max_z >= 3.5:
+        score += 1.2
+    elif max_z >= 2.0:
+        score += 0.6
+    senses_text = " ".join(ctx.get("senses_lines") or []).lower()
+    if any(k in senses_text for k in ("laughter", "laugh", "scream", "cheer", "shock")):
+        score += 1.0
+    if ctx.get("senses_peak") is not None:
+        score += 0.3
+    return round(max(1.0, min(9.5, score)), 1)
+
+
+def fallback_hook(ctx: dict) -> str:
+    """Pick a concise local hook from spike/senses signals while keeping 'chat went crazy'."""
+    explicit = str((ctx.get("spike") or {}).get("hook") or "").strip()
+    if explicit:
+        return explicit
+    senses_text = " ".join(ctx.get("senses_lines") or []).lower()
+    if "laughter" in senses_text or "laugh" in senses_text:
+        return "lost it laughing while chat went crazy"
+    if "scream" in senses_text:
+        return "screamed and chat went crazy"
+    if "shock" in senses_text:
+        return "was shocked as chat went crazy"
+    return "chat went crazy"
 
 
 def _ctx_fields(ctx: dict, hook: str = "") -> dict:
@@ -885,7 +1306,7 @@ def _ctx_fields(ctx: dict, hook: str = "") -> dict:
     kw = seo.get("keyword", "")
     game = ctx.get("game", "")
     tags = fix_hashtags(None, ctx)
-    return {"streamer": ctx["display_name"], "hook": hook or ctx["spike"].get("hook", "chat went crazy"),
+    return {"streamer": ctx["display_name"], "hook": hook or fallback_hook(ctx),
             "channel": ctx.get("handle", ctx["display_name"]), "platform": ctx["platform"],
             "game": game or kw or "the stream", "game_phrase": kw or game or "the stream",
             "keyword": kw, "kw": kw or game or "Live stream", "kw_prefix": f"{kw}: " if kw else "",

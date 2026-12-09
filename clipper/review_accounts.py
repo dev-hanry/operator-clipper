@@ -40,6 +40,7 @@ def connections_view(cfg) -> list[dict]:
 
 
 def get_accounts(h):
+    from . import ai
     cfg, store = h.cfg, h.store
     now = time.time()
     w = h._watcher()["running"]
@@ -49,7 +50,8 @@ def get_accounts(h):
              "accounts": [posting.summary(cfg, store, a, now, watcher_running=w) for a in data["accounts"]],
              "connections": connections_view(cfg),
              "google": {"client_secret": secrets.has("google:client_secret")},
-             "keys": {"youtube_api": secrets.has("key:youtube_api"), "anthropic": secrets.has("anthropic:api_key")},
+             "keys": {"youtube_api": secrets.has("key:youtube_api"),
+                       "anthropic": ai._provider_has_keys("anthropic", ai.api_key(), "ANTHROPIC_API_KEY")},
              "secret_backend": secrets.backend(),
              "ceilings": accounts.CEILING,
              "watcher_running": w,
@@ -102,18 +104,128 @@ def post_key(h, name: str, payload: dict, remove: bool):
 
 
 def get_ai(h):
-    """Settings > AI status: whether a key is stored and which backend is active. Never contains the key."""
+    """Settings > AI status: whether a key is stored and which backend is active. Never contains any key."""
     from . import ai
     st = ai.status(h.cfg)
-    h._json({"ok": True, **{k: st[k] for k in ("configured", "key_stored", "key_from_env", "backend_setting", "backend", "cli_found",
-                                               "ready", "model", "api_model", "enabled")}})
+    h._json({"ok": True, **st})
+
+
+def _api_pool_provider(provider: str):
+    """Return safe metadata for a supported API key pool."""
+    from . import ai
+    provider = str(provider or "").strip().lower()
+    if provider == "anthropic":
+        return {
+            "id": "anthropic", "label": "Anthropic",
+            "secret": ai.KEY_SECRET, "env": "ANTHROPIC_API_KEY",
+            "legacy_key": ai.api_key(), "shape_name": "anthropic",
+        }
+    spec = ai.OPENAI_PROVIDERS.get(provider)
+    if not spec:
+        return None
+    return {
+        "id": provider, "label": spec["label"], "secret": spec["secret"],
+        "env": spec.get("env", ""), "legacy_key": ai.provider_key(provider),
+        "shape_name": "custom_ai" if provider == "custom" else provider,
+    }
+
+
+def get_key_pool(h, provider: str):
+    """GET /api/ai/key-pool/<provider>. Only masked labels leave the server."""
+    from . import api_pool
+    info = _api_pool_provider(provider)
+    if info is None:
+        return h._err(404, "unknown API key pool")
+    secrets.prime([f"api_pool:{info['id']}", info["secret"]])
+    try:
+        saved = api_pool.stored_keys(info["id"])
+        effective = api_pool.keys_for(info["id"], info["legacy_key"], info["env"])
+    except Exception as e:  # noqa: BLE001
+        return h._json({"ok": False, "error": secrets.scrub(str(e) or e.__class__.__name__)[:250]}, 500)
+    entries = [
+        {"index": i, "label": f"Key {i + 1}  ·  ending {key[-4:]}" if len(key) >= 4 else f"Key {i + 1}"}
+        for i, key in enumerate(saved)
+    ]
+    saved_set = set(saved)
+    external_count = sum(1 for key in effective if key not in saved_set)
+    h._json({
+        "ok": True, "provider": info["id"], "label": info["label"],
+        "keys": entries, "pool_count": len(saved),
+        "external_count": external_count, "effective_count": len(effective),
+    })
+
+
+def post_key_pool(h, provider: str, action: str, payload: dict):
+    """Add, remove, or reorder one provider's editable API key pool."""
+    from . import api_pool, connect
+    info = _api_pool_provider(provider)
+    if info is None:
+        return h._err(404, "unknown API key pool")
+    secrets.prime([f"api_pool:{info['id']}", info["secret"]])
+    try:
+        if action == "add":
+            value = payload.get("value")
+            shape = connect.KEY_SHAPES[info["shape_name"]]
+            if not isinstance(value, str) or not shape.fullmatch(value.strip()):
+                return h._err(400, connect.KEY_HINTS[info["shape_name"]])
+            value = value.strip()
+            before = api_pool.stored_keys(info["id"])
+            count = api_pool.add_key(info["id"], value)
+            added = value not in before
+            h._json({
+                "ok": True, "added": added, "pool_count": count,
+                "message": "Key added to the pool." if added else "That key is already in this pool.",
+            })
+            return
+        if action == "remove":
+            index = payload.get("index")
+            if isinstance(index, bool) or not isinstance(index, int):
+                return h._err(400, "key index must be a whole number")
+            count = api_pool.remove_key(info["id"], index)
+            h._json({"ok": True, "pool_count": count, "message": "Key removed from the pool."})
+            return
+        if action == "move":
+            index = payload.get("index")
+            direction = payload.get("direction")
+            if isinstance(index, bool) or not isinstance(index, int):
+                return h._err(400, "key index must be a whole number")
+            if direction not in ("up", "down"):
+                return h._err(400, "direction must be 'up' or 'down'")
+            api_pool.move_key(info["id"], index, direction)
+            h._json({"ok": True, "message": "Key priority updated."})
+            return
+        return h._err(404, "unknown key pool action")
+    except IndexError as e:
+        return h._err(400, str(e))
+    except ValueError as e:
+        return h._err(400, str(e))
+    except Exception as e:  # noqa: BLE001
+        log.exception("API key pool update failed for %s", info["id"])
+        return h._json({"ok": False, "error": secrets.scrub(str(e) or e.__class__.__name__)[:250]}, 500)
+
+
+def post_ai_models(h, payload: dict):
+    """POST /api/ai/models: auto-discover available models from an OpenAI-compatible provider."""
+    from . import ai
+    provider = str(payload.get("provider") or "").strip().lower()
+    base_url = str(payload.get("base_url") or "").strip() or None
+    if provider not in ai.OPENAI_PROVIDERS:
+        return h._err(400, f"unknown provider: {provider}")
+    spec = ai.OPENAI_PROVIDERS[provider]
+    secrets.prime([spec["secret"]])
+    try:
+        models = ai.discover_models(h.cfg, provider, base_url=base_url)
+    except Exception as e:  # noqa: BLE001
+        msg = secrets.scrub(str(e) or e.__class__.__name__)[:400]
+        return h._json({"ok": False, "error": msg, "provider": provider, "models": []}, 502)
+    h._json({"ok": True, "provider": provider, "models": models})
 
 
 def post_ai_test(h):
     """POST /api/ai/test: one tiny real call with the active backend ("Test AI" button). Errors are scrubbed."""
     from . import ai
     cfg = h.cfg
-    secrets.prime([ai.KEY_SECRET])
+    secrets.prime([ai.KEY_SECRET, *(s["secret"] for s in ai.OPENAI_PROVIDERS.values())])
     try:
         res = ai.check_connection(cfg)
     except Exception as e:  # noqa: BLE001

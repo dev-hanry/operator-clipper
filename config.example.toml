@@ -79,7 +79,8 @@ frame_every_seconds = 10
 enabled = true
 cli = "~/.local/bin/claude"      # Claude Code CLI, run headless: claude -p (if this path does not exist, `claude` on PATH is used)
 model = "sonnet"                 # Claude Code model alias (used when the Claude Code CLI is the backend)
-backend = "auto"                 # auto = Anthropic API key if one is saved in Settings > AI (or ANTHROPIC_API_KEY is set), else Claude Code | cli | api
+backend = "auto"                 # Auto prefers Anthropic, then configured API providers, then Claude Code
+allow_provider_fallback = false  # opt in via Settings > AI before sending failed requests to another provider
 api_model = "claude-opus-5-5"    # model for the API backend (claude-opus-5-5, claude-sonnet-5-5 or claude-haiku-5-5)
 playbook_file = "playbook.md"      # editable "what is working now" text inserted into the AI prompt (relative to the project root)
 timeout_seconds = 120
