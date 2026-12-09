@@ -70,9 +70,13 @@ Supported pool names match the provider IDs:
 
 ## Cross-provider fallback
 
+Cross-provider fallback is **off by default**. Open **Settings > AI** and turn
+on **Allow cross-provider failover** to opt in. This is separate from
+same-provider key rotation, which remains automatic.
+
 When the selected API provider runs out of usable keys or returns an
 authentication, quota/rate-limit, or transient server error, the router can
-try another configured API provider.
+try another configured API provider only when this setting is enabled.
 
 The model selected in Settings belongs to the primary OpenAI-compatible
 provider only. On failover, the router resolves the fallback provider's own
