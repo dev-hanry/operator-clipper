@@ -312,7 +312,7 @@ HTML = r"""
     <button type="button" role="radio" data-v="opencode">OpenCode Go (Free)</button>
     <button type="button" role="radio" data-v="custom">Custom API</button>
    </div>
-   <div class="help" id="ai-be-help">Auto uses your Anthropic API key when saved, else Claude Code, else any configured free/OpenAI-compatible provider.</div></div>
+   <div class="help" id="ai-be-help">Auto prefers Anthropic, then configured OpenAI-compatible providers, then Claude Code. Cross-provider failover is a separate opt-in.</div></div>
   <div id="ai-anth-box">
    <div class="fld"><label for="ai-key">Anthropic API key</label>
     <form id="ai-kform" class="csave" autocomplete="off"><input type="password" id="ai-key" class="cp-in" style="flex:1;min-width:220px" placeholder="Paste key (sk-ant-...)" autocomplete="new-password" autocapitalize="off" spellcheck="false" data-lpignore="true"><button type="submit" class="cbtn" id="ai-kbtn">Save</button><button type="button" class="cbtn dng" id="ai-krm" hidden>Remove</button></form>
@@ -333,6 +333,10 @@ HTML = r"""
    </div>
    <div class="fld"><label class="chk"><input type="checkbox" id="ai-frames"> Send video frames (vision) to the AI</label></div>
   </div>
+   <div class="fld" style="margin:12px 0">
+    <label class="chk"><input type="checkbox" id="ai-provider-fallback"> Allow cross-provider failover</label>
+    <div class="help">Off by default. When enabled, a failed request may be sent to another configured AI provider. That provider receives the prompt and any attached frames, and may charge separately. Same-provider key rotation works either way.</div>
+   </div>
    <div class="sub" id="ai-key-pool">
     <h3>API key pool</h3>
     <div class="help">Add more than one key for a provider. Operator Clipper rotates through saved keys when a request fails or when the next request starts. Keys are stored locally; they are never shown again.</div>
@@ -488,10 +492,11 @@ function fillSettings(){
  $("#a-on").checked=!!s.audio.enabled;$("#a-ln").checked=!!s.audio.loudnorm;$("#a-exp").value=Math.round((s.audio.experiment_share||0)*100);$("#a-db").value=s.audio.music_db;
  $("#i-launch").checked=!!s.ai.launch_mode;$("#i-min").value=s.ai.min_score;
  $("#ai-noai").checked=!s.ai.enabled;$("#ai-frames").checked=s.ai.frames!==false;
+ $("#ai-provider-fallback").checked=!!s.ai.allow_provider_fallback;
  const OAI_P=["groq","gemini","ollama","opencode","custom"];
  aiBackend=["auto","cli","api",...OAI_P].includes(s.ai.backend)?s.ai.backend:"auto";setSeg("#ai-backend",aiBackend);
  {const m=$("#ai-model"),want=s.ai.api_model||"claude-opus-5-5";if(![...m.options].some(o=>o.value===want)){const o=document.createElement("option");o.value=want;o.textContent=want;m.append(o)}m.value=want}
- mark("#ai-model","ai.api_model");mark("#ai-noai","ai.enabled");syncNoAiUi();syncOaiBox();
+ mark("#ai-model","ai.api_model");mark("#ai-noai","ai.enabled");mark("#ai-provider-fallback","ai.allow_provider_fallback");syncNoAiUi();syncOaiBox();
  if(s.niche){const nd=$("#n-def");if([...nd.options].some(o=>o.value===s.niche.default))nd.value=s.niche.default}
  mark("#n-def","niche.default");
  const m=S.music||{};$("#a-music").textContent=["emotional","hype","chill"].map(k=>k+": "+(m[k]||0)).join("   ")+((m.emotional||0)+(m.hype||0)+(m.chill||0)===0?"   (no tracks: no music is added)":"");
@@ -539,7 +544,7 @@ const payloads={
  ai:()=>({ai:{launch_mode:$("#i-launch").checked,min_score:num("#i-min")}}),
  aimode:()=>({ai:{enabled:!$("#ai-noai").checked}}),
  aiconn:()=>{
-  const o={backend:aiBackend,api_model:val("#ai-model"),openai_model:val("#ai-oai-model"),openai_vision_model:val("#ai-oai-vis"),frames:$("#ai-frames").checked};
+  const o={backend:aiBackend,api_model:val("#ai-model"),openai_model:val("#ai-oai-model"),openai_vision_model:val("#ai-oai-vis"),frames:$("#ai-frames").checked,allow_provider_fallback:$("#ai-provider-fallback").checked};
   if(aiBackend==="ollama")o.ollama_url=val("#ai-oai-url").trim()||"http://localhost:11434/v1";
   if(aiBackend==="custom")o.custom_url=val("#ai-oai-url").trim();
   return {ai:o}},
