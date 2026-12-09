@@ -599,7 +599,7 @@ function renderKeyPool(d){
    const r=await post("/api/keys/pool/"+encodeURIComponent(provider)+"/"+(action==="remove"?"remove":"move"),
     action==="remove"?{index}:{index,direction:action});
    msg("#ai-pool-msg",r.message||"Key pool updated.","ok");
-   await loadKeyPool();
+   await loadAi();
   }catch(err){msg("#ai-pool-msg",err.message,"bad");b.disabled=false}
  });
 }
@@ -635,7 +635,7 @@ $("#ai-pool-form").onsubmit=async e=>{
   const r=await post("/api/keys/pool/"+encodeURIComponent(provider)+"/add",{value:key});
   $("#ai-pool-key").value="";
   msg("#ai-pool-msg",r.message||"Key pool updated.",r.added?"ok":"warn");
-  await loadKeyPool();
+  await loadAi();
  }catch(err){$("#ai-pool-key").value="";msg("#ai-pool-msg",err.message,"bad")}
  finally{button.disabled=false}
 };
@@ -708,6 +708,7 @@ function renderAi(){const d=AI;if(!d)return;
  else if(d.backend==="cli")where="Claude Code on this computer";
  else if(OAI_PROVIDERS.includes(d.backend))where=(OAI_META[d.backend]?.label||d.backend)+" ("+d.model+")";
  let t="Using: "+where+". ";
+ t+=d.allow_provider_fallback?"Cross-provider failover is enabled. ":"Cross-provider failover is off; same-provider key rotation remains active. ";
  if(!d.enabled){t+="All AI calls are disabled; local senses, Whisper, and MediaPipe handle clipping."}
  else if(OAI_PROVIDERS.includes(d.backend)){
   const p=(d.providers&&d.providers[d.backend])||{},parts=[];
