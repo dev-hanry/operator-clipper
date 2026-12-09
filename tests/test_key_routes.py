@@ -126,6 +126,7 @@ def test_ai_settings_include_api_key_pool_manager():
     for needle in (
         'id="ai-key-pool"', 'id="ai-pool-provider"', 'id="ai-pool-key"',
         'id="ai-pool-form"', 'id="ai-pool-list"', 'data-pool-action="up"',
+        'id="ai-provider-fallback"',
     ):
         assert needle in panel.HTML or needle in panel.JS
 
@@ -145,8 +146,11 @@ def test_ai_test_route_ok_and_scrubbed_error(api, cfg, monkeypatch):
 
 
 def test_settings_route_saves_backend_and_model(api):
-    st, body = api.post("/api/settings", {"ai": {"backend": "api", "api_model": "claude-sonnet-5-5"}})
+    st, body = api.post("/api/settings", {"ai": {
+        "backend": "api", "api_model": "claude-sonnet-5-5", "allow_provider_fallback": True
+    }})
     assert st == 200, body
     d = json.loads(api.get("/api/settings")[1])
     assert d["settings"]["ai"]["backend"] == "api" and d["settings"]["ai"]["api_model"] == "claude-sonnet-5-5"
+    assert d["settings"]["ai"]["allow_provider_fallback"] is True
     assert api.post("/api/settings", {"ai": {"backend": "gpt"}})[0] == 400
