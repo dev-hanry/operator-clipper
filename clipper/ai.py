@@ -300,31 +300,33 @@ def stored_api_key(secret_name: str = KEY_SECRET) -> str | None:
         return None
 
 
-def _first_available_pool_key(provider: str, legacy_key: str | None, env_name: str) -> str | None:
-    """Return the first key from the complete pool, including legacy and environment keys."""
-    from . import api_pool
-    try:
-        keys = api_pool.keys_for(provider, legacy_key, env_name)
-    except Exception:  # noqa: BLE001 - preserve legacy behaviour if the secret store is unavailable
-        return legacy_key
-    return keys[0] if keys else None
-
-
 def api_key() -> str | None:
-    """First available Anthropic key from the pool, legacy store, or environment."""
+    """The legacy Anthropic key, else the single-key environment variable.
+
+    Do not fold the multi-key pool into this return value: callers pass this
+    value to api_pool.keys_for(), which must still receive the legacy key when
+    a separate editable pool is also configured.
+    """
     import os
-    legacy = stored_api_key(KEY_SECRET) or (os.environ.get("ANTHROPIC_API_KEY", "").strip() or None)
-    return _first_available_pool_key("anthropic", legacy, "ANTHROPIC_API_KEY")
+    return stored_api_key(KEY_SECRET) or (os.environ.get("ANTHROPIC_API_KEY", "").strip() or None)
 
 
 def provider_key(provider: str) -> str | None:
-    """First available OpenAI-compatible key from its pool, legacy store, or environment."""
+    """The legacy single key for an OpenAI-compatible provider."""
     import os
     spec = OPENAI_PROVIDERS.get(provider)
     if not spec:
         return None
-    legacy = stored_api_key(spec["secret"]) or (os.environ.get(spec["env"], "").strip() or None)
-    return _first_available_pool_key(provider, legacy, spec["env"])
+    return stored_api_key(spec["secret"]) or (os.environ.get(spec["env"], "").strip() or None)
+
+
+def _provider_has_keys(provider: str, legacy_key: str | None, env_name: str) -> bool:
+    """Check the complete pool without replacing the separately stored legacy key."""
+    from . import api_pool
+    try:
+        return bool(api_pool.keys_for(provider, legacy_key, env_name))
+    except Exception:  # noqa: BLE001 - preserve legacy behaviour if the secret store is unavailable
+        return bool(legacy_key)
 
 
 def provider_base_url(provider: str, cfg) -> str:
@@ -402,14 +404,16 @@ def active_backend(cfg) -> str:
     want = backend_setting(cfg)
     if want != "auto":
         return want
-    if api_key():
+    if _provider_has_keys("anthropic", api_key(), "ANTHROPIC_API_KEY"):
         return "api"
     # Prefer configured API providers over the local CLI so multi-provider
     # rollover remains available when the primary provider is exhausted.
     for p in ("groq", "gemini", "opencode", "ollama", "custom"):
+        spec = OPENAI_PROVIDERS[p]
         local_ollama_ready = (p == "ollama" and bool(str(getattr(cfg.ai, "ollama_url", "") or "").strip())
                               and bool(openai_models(cfg, p)[0]))
-        if provider_key(p) or (p == "custom" and provider_base_url("custom", cfg)) or local_ollama_ready:
+        has_keys = _provider_has_keys(p, provider_key(p), spec.get("env", ""))
+        if has_keys or (p == "custom" and provider_base_url("custom", cfg)) or local_ollama_ready:
             return p
     if cli_found(cfg):
         return "cli"
