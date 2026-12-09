@@ -396,8 +396,9 @@ def active_backend(cfg) -> str:
     # rollover remains available when the primary provider is exhausted.
     for p in ("groq", "gemini", "opencode", "ollama", "custom"):
         spec = OPENAI_PROVIDERS[p]
-        if (provider_key(p) or (p == "custom" and provider_base_url("custom", cfg))
-                or (not spec.get("key_required") and p == "ollama" and provider_base_url(p, cfg))):
+        local_ollama_ready = (p == "ollama" and bool(str(getattr(cfg.ai, "ollama_url", "") or "").strip())
+                              and bool(openai_models(cfg, p)[0]))
+        if provider_key(p) or (p == "custom" and provider_base_url("custom", cfg)) or local_ollama_ready:
             return p
     if cli_found(cfg):
         return "cli"
