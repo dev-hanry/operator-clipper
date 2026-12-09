@@ -179,7 +179,7 @@ def check_ai(cfg) -> Check:
             if st.get("pool_key_count"):
                 source = f"{st['pool_key_count']} Anthropic key(s) in the API pool"
             else:
-                source = "Anthropic API key from ANTHROPIC_API_KEY" if st["key_from_env"] else "Anthropic API key stored"
+                source = "Anthropic API key(s) from environment" if st["key_from_env"] else "Anthropic API key stored"
             return Check(OK, "AI backend", f"{source}, model {st['api_model']}")
         return Check(FAIL, "AI backend", "ai.backend is \"api\" but no key is stored", fix)
     if st["backend"] == "cli":
