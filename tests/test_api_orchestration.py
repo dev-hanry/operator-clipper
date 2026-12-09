@@ -14,6 +14,56 @@ def test_auto_backend_prefers_configured_api_provider_over_cli():
         assert ai.active_backend(cfg) == "groq"
 
 
+def test_auto_backend_recognises_multi_key_environment(monkeypatch, cfg):
+    for name in (
+        "ANTHROPIC_API_KEY", "ANTHROPIC_API_KEYS",
+        "GROQ_API_KEY", "GROQ_API_KEYS",
+        "GEMINI_API_KEY", "GEMINI_API_KEYS",
+        "OPENCODE_API_KEY", "OPENCODE_API_KEYS",
+        "OLLAMA_API_KEY", "OLLAMA_API_KEYS",
+        "OPENAI_API_KEY", "CUSTOM_API_KEYS",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    key_a = "gsk_" + "D" * 24
+    key_b = "gsk_" + "E" * 24
+    monkeypatch.setenv("GROQ_API_KEYS", key_a + "," + key_b)
+    cfg.ai.backend = "auto"
+
+    assert ai.active_backend(cfg) == "groq"
+    status = ai.status(cfg)
+    assert status["backend"] == "groq" and status["ready"] is True
+    assert status["providers"]["groq"]["configured"] is True
+    assert status["providers"]["groq"]["key_from_env"] is True
+    assert status["providers"]["groq"]["effective_key_count"] == 2
+
+
+def test_anthropic_pool_only_is_usable_in_auto_mode(cfg):
+    from clipper import api_pool
+
+    pool_key = "sk-ant-" + "P" * 32
+    api_pool.add_key("anthropic", pool_key)
+    cfg.ai.backend = "auto"
+
+    assert ai.api_key() is None
+    assert ai.active_backend(cfg) == "api"
+    with mock.patch.object(ai, "_run_api", return_value={"score": 8}) as run_api:
+        assert ai.run_claude(cfg, "test prompt") == {"score": 8}
+    run_api.assert_called_once_with(cfg, "test prompt", None, False)
+
+
+def test_pool_keys_do_not_hide_the_legacy_single_provider_key():
+    from clipper import api_pool
+
+    legacy = "gsk_" + "F" * 24
+    pooled = "gsk_" + "G" * 24
+    from clipper import secrets
+    secrets.set(ai.OPENAI_PROVIDERS["groq"]["secret"], legacy)
+    api_pool.add_key("groq", pooled)
+
+    assert ai.provider_key("groq") == legacy
+    assert api_pool.keys_for("groq", ai.provider_key("groq"), "GROQ_API_KEY") == [pooled, legacy]
+
+
 def test_anthropic_quota_failure_falls_back_to_configured_groq():
     cfg = SimpleNamespace(ai=SimpleNamespace(openai_model="", openai_vision_model="", frames=True))
     with mock.patch.object(ai, "active_backend", return_value="api"), \
