@@ -558,6 +558,79 @@ const OAI_META={
  opencode:{label:"OpenCode Go (Free)",keyRoute:"opencode",ph:"Optional OpenCode API key",urlEdit:false,url:"https://opencode.ai/zen/v1",help:"Only free models (-free or $0 pricing) are shown"},
  custom:{label:"Custom API",keyRoute:"custom_ai",ph:"Optional API key",urlEdit:true,url:"",help:"Enter any OpenAI-compatible base URL (e.g. http://localhost:8000/v1)"}};
 const AI_MODELS_CACHE={};
+const AI_POOL_PROVIDER_LABELS={
+ anthropic:"Anthropic",groq:"Groq",gemini:"Gemini AI Studio",
+ ollama:"Ollama",opencode:"OpenCode Go",custom:"Custom OpenAI-compatible"
+};
+let aiPoolRequest=0;
+function renderKeyPool(d){
+ const keys=Array.isArray(d.keys)?d.keys:[];
+ const external=Number(d.external_count||0),total=Number(d.effective_count||0);
+ $("#ai-pool-summary").textContent=
+  keys.length+" saved pool key"+(keys.length===1?"":"s")+
+  (external?"; "+external+" additional key"+(external===1?"":"s")+" from existing settings or environment":"")+
+  "; "+total+" unique key"+(total===1?"":"s")+" available to "+(d.label||"this provider")+".";
+ const list=$("#ai-pool-list");
+ if(!keys.length){
+  list.innerHTML='<div class="help">No extra keys saved for this provider yet. Add one above. The existing single-key setting and environment keys remain available.</div>';
+  return;
+ }
+ list.innerHTML=keys.map((k,i)=>`<div class="pool-item">
+  <span class="pool-order">${String(i+1).padStart(2,"0")}</span>
+  <span class="pool-key">${esc(k.label||("Key "+(i+1)))}</span>
+  <span class="pool-actions">
+   <button type="button" class="cbtn sec" data-pool-action="up" data-index="${k.index}" aria-label="Move key ${i+1} up" title="Move up"${i===0?" disabled":""}>↑</button>
+   <button type="button" class="cbtn sec" data-pool-action="down" data-index="${k.index}" aria-label="Move key ${i+1} down" title="Move down"${i===keys.length-1?" disabled":""}>↓</button>
+   <button type="button" class="cbtn dng" data-pool-action="remove" data-index="${k.index}" aria-label="Remove key ${i+1}">Remove</button>
+  </span>
+ </div>`).join("");
+ list.querySelectorAll("[data-pool-action]").forEach(b=>b.onclick=async()=>{
+  const action=b.dataset.poolAction,index=Number(b.dataset.index),provider=val("#ai-pool-provider");
+  const key=keys[index];
+  if(action==="remove"&&!confirm("Remove "+(key?.label||"this key")+" from the "+(d.label||provider)+" pool?"))return;
+  b.disabled=true;
+  try{
+   const r=await post("/api/keys/pool/"+encodeURIComponent(provider)+"/"+(action==="remove"?"remove":"move"),
+    action==="remove"?{index}:{index,direction:action});
+   msg("#ai-pool-msg",r.message||"Key pool updated.","ok");
+   await loadKeyPool();
+  }catch(err){msg("#ai-pool-msg",err.message,"bad");b.disabled=false}
+ });
+}
+async function loadKeyPool(){
+ const provider=val("#ai-pool-provider");
+ if(!provider)return;
+ const request=++aiPoolRequest;
+ $("#ai-pool-list").innerHTML='<div class="help">Loading saved keys...</div>';
+ try{
+  const d=await j("/api/ai/key-pool/"+encodeURIComponent(provider));
+  if(request!==aiPoolRequest||provider!==val("#ai-pool-provider"))return;
+  renderKeyPool(d);
+ }catch(err){
+  if(request!==aiPoolRequest)return;
+  $("#ai-pool-summary").textContent="Could not load this provider's key pool.";
+  $("#ai-pool-list").innerHTML="";
+  msg("#ai-pool-msg",err.message,"bad");
+ }
+}
+$("#ai-pool-provider").addEventListener("change",()=>{
+ $("#ai-pool-key").value="";
+ msg("#ai-pool-msg","");
+ loadKeyPool();
+});
+$("#ai-pool-form").onsubmit=async e=>{
+ e.preventDefault();
+ const provider=val("#ai-pool-provider"),key=val("#ai-pool-key").trim(),button=$("#ai-pool-add");
+ if(!key){msg("#ai-pool-msg","Paste an API key first.","bad");return}
+ button.disabled=true;msg("#ai-pool-msg","Saving key securely...");
+ try{
+  const r=await post("/api/keys/pool/"+encodeURIComponent(provider)+"/add",{value:key});
+  $("#ai-pool-key").value="";
+  msg("#ai-pool-msg",r.message||"Key pool updated.",r.added?"ok":"warn");
+  await loadKeyPool();
+ }catch(err){$("#ai-pool-key").value="";msg("#ai-pool-msg",err.message,"bad")}
+ finally{button.disabled=false}
+};
 function syncNoAiUi(){
  const off=$("#ai-noai")&&$("#ai-noai").checked;
  [$("#ai-conn"),$("#ai-pick-sub")].forEach(x=>{if(!x)return;x.style.opacity=off?"0.45":"1";x.style.pointerEvents=off?"none":"auto"});
@@ -606,7 +679,7 @@ function syncOaiBox(){
  msg("#ai-dmsg","");
  fillOaiSelects(AI_MODELS_CACHE[aiBackend]||[]);
 }
-async function loadAi(){const d=await j("/api/ai");AI=d;renderAi()}
+async function loadAi(){const d=await j("/api/ai");AI=d;renderAi();await loadKeyPool()}
 function renderAi(){const d=AI;if(!d)return;
  let where="nothing yet";
  if(!d.enabled)where="No-AI Mode (disabled)";
