@@ -79,6 +79,13 @@ body.cp #cp{display:grid;grid-template-columns:220px minmax(0,1fr);gap:32px;alig
 .csave button,.cbtn{border:0;border-radius:8px;padding:8px 16px;font:inherit;font-weight:600;cursor:pointer;color:var(--acc-ink);background:var(--acc)}
 .cbtn.sec{background:var(--btn);color:var(--btn-ink)}.cbtn.dng{background:var(--bad-bg);color:var(--bad-ink)}.cbtn:disabled,.csave button:disabled{opacity:.5;cursor:default}
 .cmsg{font-size:13px}.cmsg.ok{color:var(--ok)}.cmsg.bad{color:var(--bad)}.cmsg.warn{color:var(--warn)}
+.pool-list{display:flex;flex-direction:column;gap:7px;margin-top:8px}
+.pool-item{display:flex;align-items:center;gap:10px;min-width:0;padding:9px 10px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--panel)}
+.pool-order{flex:none;min-width:26px;color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
+.pool-key{flex:1;min-width:0;font-size:13px;overflow-wrap:anywhere}
+.pool-actions{display:flex;gap:5px;flex:none}
+.pool-actions button{padding:6px 9px}
+@media(max-width:560px){.pool-item{align-items:flex-start;flex-wrap:wrap}.pool-actions{width:100%;padding-left:36px}.pool-actions button{flex:1}}
 .badge{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;background:var(--chip);color:var(--txt)}
 .badge.ok{background:var(--ok-bg);color:var(--ok-ink)}.badge.bad{background:var(--bad-bg);color:var(--bad-ink)}.badge.warn{background:var(--warn-bg);color:var(--warn-ink)}
 .plat{display:inline-block;min-width:34px;text-align:center;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700;color:#fff;background:var(--muted-fill)}
@@ -326,6 +333,32 @@ HTML = r"""
    </div>
    <div class="fld"><label class="chk"><input type="checkbox" id="ai-frames"> Send video frames (vision) to the AI</label></div>
   </div>
+   <div class="sub" id="ai-key-pool">
+    <h3>API key pool</h3>
+    <div class="help">Add more than one key for a provider. Operator Clipper rotates through saved keys when a request fails or when the next request starts. Keys are stored locally; they are never shown again.</div>
+    <div class="cgrid">
+     <div class="fld"><label for="ai-pool-provider">Provider to manage</label>
+      <select id="ai-pool-provider" class="cp-in">
+       <option value="anthropic">Anthropic</option>
+       <option value="groq">Groq</option>
+       <option value="gemini">Gemini AI Studio</option>
+       <option value="ollama">Ollama</option>
+       <option value="opencode">OpenCode Go</option>
+       <option value="custom">Custom OpenAI-compatible</option>
+      </select>
+     </div>
+     <div class="fld"><label for="ai-pool-key">Add another API key</label>
+      <form id="ai-pool-form" class="csave" autocomplete="off">
+       <input type="password" id="ai-pool-key" class="cp-in" style="flex:1;min-width:180px" placeholder="Paste API key" autocomplete="new-password" autocapitalize="off" spellcheck="false" data-lpignore="true">
+       <button type="submit" class="cbtn" id="ai-pool-add">Add key</button>
+      </form>
+     </div>
+    </div>
+    <div class="help" id="ai-pool-summary">Loading saved keys...</div>
+    <div class="pool-list" id="ai-pool-list" aria-live="polite"><div class="help">Loading saved keys...</div></div>
+    <div class="help">Move keys to change their saved order. The pool rotates its starting key across requests. Existing single-key settings and environment keys are also used, but are managed outside this list.</div>
+    <div class="cmsg" id="ai-pool-msg" role="status" aria-live="polite"></div>
+   </div>
   <div class="csave"><button data-save="aiconn">Save</button><button type="button" class="cbtn sec" id="ai-test">Test AI</button><span class="cmsg" id="m-aiconn"></span><span class="cmsg" id="ai-tmsg"></span></div>
   <div class="help">Test AI makes one tiny call with whatever provider and model is selected above.</div>
  </div>
