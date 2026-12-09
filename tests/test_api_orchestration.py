@@ -26,7 +26,7 @@ def test_anthropic_quota_failure_falls_back_to_configured_groq():
          mock.patch("clipper.api_pool.keys_for", return_value=["groq-key"]):
         result = ai.run_claude(cfg, "prompt")
     assert result == {"score": 8}
-    run_openai.assert_called_once_with(cfg, "groq", "prompt", None, False, use_provider_default=False)
+    run_openai.assert_called_once_with(cfg, "groq", "prompt", None, False, use_provider_default=True)
 
 
 def _fake_groq_runtime(monkeypatch, keys, http_json):
