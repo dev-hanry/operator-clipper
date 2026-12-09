@@ -64,3 +64,11 @@ def test_rotation_starts_at_next_key_on_next_request():
     assert api_pool.call_with_rotation("round-robin-test", ["a", "b"], lambda k: calls.append(k) or k) == "a"
     assert api_pool.call_with_rotation("round-robin-test", ["a", "b"], lambda k: calls.append(k) or k) == "b"
     assert calls == ["a", "b"]
+
+
+def test_retryable_error_recognises_anthropic_quota_message():
+    assert api_pool.retryable_error(RuntimeError("Anthropic rate limit or spending limit reached"))
+
+
+def test_retryable_error_does_not_retry_bad_request():
+    assert not api_pool.retryable_error(RuntimeError("HTTP 400: invalid model"))
