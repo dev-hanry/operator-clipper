@@ -721,12 +721,46 @@ def run_claude(cfg, prompt: str, stop=None, image: Path | None = None, raw: bool
     """Ask the configured AI (Anthropic API, Claude Code CLI, or OpenAI-compatible provider).
     Returns the parsed JSON object, or the reply text with raw=True. Raises on any failure."""
     act = active_backend(cfg)
-    if act == "api":
-        return _run_api(cfg, prompt, image, raw)
     if act == "cli":
         return _run_cli(cfg, prompt, image, raw)
-    if act in OPENAI_PROVIDERS:
-        return _run_openai(cfg, act, prompt, image, raw)
+    if act not in ("api", *OPENAI_PROVIDERS.keys()):
+        raise RuntimeError(UNAVAILABLE_MSG)
+
+    from . import api_pool
+    primary = act
+    candidates = [primary]
+    # Cross-provider fallback uses each provider's own default model. If the
+    # user has selected a custom shared model ID, do not guess that it exists
+    # on another provider.
+    explicit_model = bool(str(getattr(cfg.ai, "openai_model", "") or "").strip())
+    if not explicit_model:
+        fallback_order = ["api", *OPENAI_PROVIDERS.keys()]
+        candidates.extend(p for p in fallback_order if p != primary)
+
+    last_error = None
+    for candidate in candidates:
+        if candidate == "api":
+            if not api_key():
+                continue
+        else:
+            spec = OPENAI_PROVIDERS[candidate]
+            if not provider_base_url(candidate, cfg):
+                continue
+            if spec.get("key_required") and not api_pool.keys_for(candidate, provider_key(candidate), spec.get("env")):
+                continue
+            if not openai_models(cfg, candidate)[0]:
+                continue
+        try:
+            if candidate == "api":
+                return _run_api(cfg, prompt, image, raw)
+            return _run_openai(cfg, candidate, prompt, image, raw)
+        except Exception as error:
+            last_error = error
+            if not api_pool.retryable_error(error):
+                raise
+            log.warning("AI provider %s is unavailable or exhausted; trying the next configured provider", candidate)
+    if last_error is not None:
+        raise last_error
     raise RuntimeError(UNAVAILABLE_MSG)
 
 
