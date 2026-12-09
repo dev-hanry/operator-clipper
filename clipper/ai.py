@@ -300,19 +300,31 @@ def stored_api_key(secret_name: str = KEY_SECRET) -> str | None:
         return None
 
 
+def _first_available_pool_key(provider: str, legacy_key: str | None, env_name: str) -> str | None:
+    """Return the first key from the complete pool, including legacy and environment keys."""
+    from . import api_pool
+    try:
+        keys = api_pool.keys_for(provider, legacy_key, env_name)
+    except Exception:  # noqa: BLE001 - preserve legacy behaviour if the secret store is unavailable
+        return legacy_key
+    return keys[0] if keys else None
+
+
 def api_key() -> str | None:
-    """The stored key, else the ANTHROPIC_API_KEY environment variable (read only), else None."""
+    """First available Anthropic key from the pool, legacy store, or environment."""
     import os
-    return stored_api_key(KEY_SECRET) or (os.environ.get("ANTHROPIC_API_KEY", "").strip() or None)
+    legacy = stored_api_key(KEY_SECRET) or (os.environ.get("ANTHROPIC_API_KEY", "").strip() or None)
+    return _first_available_pool_key("anthropic", legacy, "ANTHROPIC_API_KEY")
 
 
 def provider_key(provider: str) -> str | None:
-    """Stored or env API key for an OpenAI-compatible provider."""
+    """First available OpenAI-compatible key from its pool, legacy store, or environment."""
     import os
     spec = OPENAI_PROVIDERS.get(provider)
     if not spec:
         return None
-    return stored_api_key(spec["secret"]) or (os.environ.get(spec["env"], "").strip() or None)
+    legacy = stored_api_key(spec["secret"]) or (os.environ.get(spec["env"], "").strip() or None)
+    return _first_available_pool_key(provider, legacy, spec["env"])
 
 
 def provider_base_url(provider: str, cfg) -> str:
@@ -395,7 +407,6 @@ def active_backend(cfg) -> str:
     # Prefer configured API providers over the local CLI so multi-provider
     # rollover remains available when the primary provider is exhausted.
     for p in ("groq", "gemini", "opencode", "ollama", "custom"):
-        spec = OPENAI_PROVIDERS[p]
         local_ollama_ready = (p == "ollama" and bool(str(getattr(cfg.ai, "ollama_url", "") or "").strip())
                               and bool(openai_models(cfg, p)[0]))
         if provider_key(p) or (p == "custom" and provider_base_url("custom", cfg)) or local_ollama_ready:
@@ -439,20 +450,24 @@ def status(cfg) -> dict:
     stored = stored_api_key() is not None
     env = bool(os.environ.get("ANTHROPIC_API_KEY", "").strip())
     cli = cli_found(cfg)
+    from . import api_pool
+    anthropic_pool_count = len(api_pool.stored_keys("anthropic"))
     providers = {}
     for p, spec in OPENAI_PROVIDERS.items():
         pk_stored = stored_api_key(spec["secret"]) is not None
         pk_env = bool(os.environ.get(spec["env"], "").strip())
+        pool_count = len(api_pool.stored_keys(p))
         providers[p] = {
             "label": spec["label"],
             "key_stored": pk_stored,
             "key_from_env": pk_env and not pk_stored,
-            "configured": pk_stored or pk_env,
+            "pool_key_count": pool_count,
+            "configured": pk_stored or pk_env or pool_count > 0,
             "key_required": bool(spec.get("key_required")),
             "base_url": provider_base_url(p, cfg),
         }
     if act == "api":
-        ready = stored or env
+        ready = stored or env or anthropic_pool_count > 0
         cur_model = api_model(cfg)
     elif act == "cli":
         ready = cli
@@ -465,7 +480,8 @@ def status(cfg) -> dict:
         ready = False
         cur_model = str(cfg.ai.model)
     text_m, vis_m = openai_models(cfg, act) if act in OPENAI_PROVIDERS else ("", "")
-    return {"configured": stored or env, "key_stored": stored, "key_from_env": env and not stored,
+    return {"configured": stored or env or anthropic_pool_count > 0, "key_stored": stored,
+            "key_from_env": env and not stored, "pool_key_count": anthropic_pool_count,
             "backend_setting": backend_setting(cfg), "backend": act, "cli_found": cli, "ready": bool(ready),
             "model": cur_model, "api_model": api_model(cfg),
             "openai_model": str(getattr(cfg.ai, "openai_model", "") or ""),
