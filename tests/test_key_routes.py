@@ -51,6 +51,8 @@ def test_post_requires_the_review_header(api):
         assert False, "expected 403"
     except urllib.error.HTTPError as e:
         assert e.code == 403
+        assert e.headers.get("Connection") == "close"
+        assert b"missing X-Review header" in e.read()
 
 
 def test_ai_test_route_ok_and_scrubbed_error(api, cfg, monkeypatch):
