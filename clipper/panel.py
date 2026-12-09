@@ -336,6 +336,7 @@ HTML = r"""
    <div class="sub" id="ai-key-pool">
     <h3>API key pool</h3>
     <div class="help">Add more than one key for a provider. Operator Clipper rotates through saved keys when a request fails or when the next request starts. Keys are stored locally; they are never shown again.</div>
+    <div class="help">Failover warning: when a provider fails, the same request may be sent to another configured provider. That provider receives the request content and may charge its own rates. Only configure providers you trust and want to use as backups.</div>
     <div class="cgrid">
      <div class="fld"><label for="ai-pool-provider">Provider to manage</label>
       <select id="ai-pool-provider" class="cp-in">
