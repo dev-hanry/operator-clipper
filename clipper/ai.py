@@ -766,6 +766,8 @@ def run_claude(cfg, prompt: str, stop=None, image: Path | None = None, raw: bool
             log.warning("AI provider %s is unavailable or exhausted; trying the next configured provider", candidate)
     if last_error is not None:
         raise last_error
+    if primary == "api" and not api_key():
+        raise RuntimeError("No Anthropic API key: add one in Settings > AI (or set ANTHROPIC_API_KEY).")
     raise RuntimeError(UNAVAILABLE_MSG)
 
 
