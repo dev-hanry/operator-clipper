@@ -500,6 +500,7 @@ def status(cfg) -> dict:
     return {"configured": stored or env or anthropic_effective_count > 0 or active_provider_configured, "key_stored": stored,
             "key_from_env": (env or bool(os.environ.get("ANTHROPIC_API_KEYS", "").strip())) and not stored,
             "pool_key_count": anthropic_pool_count, "effective_key_count": anthropic_effective_count,
+            "allow_provider_fallback": bool(getattr(cfg.ai, "allow_provider_fallback", False)),
             "backend_setting": backend_setting(cfg), "backend": act, "cli_found": cli, "ready": bool(ready),
             "model": cur_model, "api_model": api_model(cfg),
             "openai_model": str(getattr(cfg.ai, "openai_model", "") or ""),
@@ -779,11 +780,14 @@ def run_claude(cfg, prompt: str, stop=None, image: Path | None = None, raw: bool
     from . import api_pool
     primary = act
     candidates = [primary]
-    # A manually selected OpenAI-compatible model belongs only to the primary
-    # provider. Always allow cross-provider fallback, but resolve each fallback
-    # provider with its own defaults rather than reusing the primary model ID.
-    fallback_order = ["api", *OPENAI_PROVIDERS.keys()]
-    candidates.extend(p for p in fallback_order if p != primary)
+    # Cross-provider fallback can send prompt and frame content to another
+    # company and may incur separate charges. It is disabled unless the user
+    # explicitly opts in through Settings > AI.
+    if bool(getattr(cfg.ai, "allow_provider_fallback", False)):
+        # A manually selected model belongs only to the primary provider.
+        # Each fallback resolves its own known defaults.
+        fallback_order = ["api", *OPENAI_PROVIDERS.keys()]
+        candidates.extend(p for p in fallback_order if p != primary)
 
     last_error = None
     for candidate in candidates:
