@@ -614,7 +614,9 @@ async function loadKeyPool(){
  }
 }
 $("#ai-pool-provider").addEventListener("change",()=>{
+ aiPoolUserSelected=true;
  $("#ai-pool-key").value="";
+ syncPoolKeyPlaceholder();
  msg("#ai-pool-msg","");
  loadKeyPool();
 });
@@ -679,7 +681,20 @@ function syncOaiBox(){
  msg("#ai-dmsg","");
  fillOaiSelects(AI_MODELS_CACHE[aiBackend]||[]);
 }
-async function loadAi(){const d=await j("/api/ai");AI=d;renderAi();await loadKeyPool()}
+let aiPoolUserSelected=false;
+function syncPoolKeyPlaceholder(){
+ const provider=val("#ai-pool-provider");
+ $("#ai-pool-key").placeholder="Paste "+(AI_POOL_PROVIDER_LABELS[provider]||"provider")+" API key";
+}
+async function loadAi(){
+ const d=await j("/api/ai");AI=d;renderAi();
+ if(!aiPoolUserSelected){
+  const provider=d.backend==="api"?"anthropic":(OAI_PROVIDERS.includes(d.backend)?d.backend:"anthropic");
+  $("#ai-pool-provider").value=provider;
+ }
+ syncPoolKeyPlaceholder();
+ await loadKeyPool();
+}
 function renderAi(){const d=AI;if(!d)return;
  let where="nothing yet";
  if(!d.enabled)where="No-AI Mode (disabled)";
