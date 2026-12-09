@@ -55,6 +55,80 @@ def test_post_requires_the_review_header(api):
         assert b"missing X-Review header" in e.read()
 
 
+def test_api_key_pool_add_list_move_and_remove_masks_all_key_values(api):
+    from clipper import api_pool
+
+    key_a = "gsk_" + "A" * 24
+    key_b = "gsk_" + "B" * 24
+
+    st, body = api.post("/api/keys/pool/groq/add", {"value": key_a})
+    assert st == 200 and key_a not in body
+    assert json.loads(body)["added"] is True
+
+    st, body = api.post("/api/keys/pool/groq/add", {"value": key_b})
+    assert st == 200 and key_b not in body
+
+    st, body = api.get("/api/ai/key-pool/groq")
+    data = json.loads(body)
+    assert st == 200 and key_a not in body and key_b not in body
+    assert data["pool_count"] == 2
+    assert data["effective_count"] == 2
+    assert data["keys"][0]["label"].endswith("AAAA")
+    assert data["keys"][1]["label"].endswith("BBBB")
+
+    st, body = api.post("/api/keys/pool/groq/move", {"index": 1, "direction": "up"})
+    assert st == 200
+    assert api_pool.stored_keys("groq") == [key_b, key_a]
+
+    st, body = api.post("/api/keys/pool/groq/remove", {"index": 0})
+    assert st == 200 and key_a not in body and key_b not in body
+    assert api_pool.stored_keys("groq") == [key_a]
+
+    st, body = api.get("/api/ai/key-pool/groq")
+    assert st == 200 and key_a not in body
+    assert json.loads(body)["pool_count"] == 1
+
+
+def test_api_key_pool_rejects_invalid_provider_key_and_index(api):
+    st, _ = api.get("/api/ai/key-pool/not-a-provider")
+    assert st == 404
+
+    bad = "not-a-groq-key"
+    st, body = api.post("/api/keys/pool/groq/add", {"value": bad})
+    assert st == 400 and bad not in body
+
+    st, body = api.post("/api/keys/pool/groq/remove", {"index": 0})
+    assert st == 400
+
+    st, body = api.post("/api/keys/pool/groq/move", {"index": 0, "direction": "sideways"})
+    assert st == 400
+
+
+def test_pool_only_provider_is_selected_in_auto_mode_and_reported_ready(cfg):
+    from clipper import api_pool
+
+    key = "gsk_" + "C" * 24
+    api_pool.add_key("groq", key)
+    cfg.ai.backend = "auto"
+
+    assert ai.provider_key("groq") == key
+    assert ai.active_backend(cfg) == "groq"
+    status = ai.status(cfg)
+    assert status["backend"] == "groq" and status["ready"] is True
+    assert status["providers"]["groq"]["configured"] is True
+    assert status["providers"]["groq"]["pool_key_count"] == 1
+
+
+def test_ai_settings_include_api_key_pool_manager():
+    from clipper import panel
+
+    for needle in (
+        'id="ai-key-pool"', 'id="ai-pool-provider"', 'id="ai-pool-key"',
+        'id="ai-pool-form"', 'id="ai-pool-list"', 'data-pool-action="up"',
+    ):
+        assert needle in panel.HTML or needle in panel.JS
+
+
 def test_ai_test_route_ok_and_scrubbed_error(api, cfg, monkeypatch):
     secrets.set(ai.KEY_SECRET, KEY)
     monkeypatch.setattr(ai, "check_connection", lambda c: {"ok": True, "backend": "api", "model": "claude-opus-5-5", "reply": "pong"})
