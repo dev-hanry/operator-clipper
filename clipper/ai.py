@@ -451,23 +451,35 @@ def status(cfg) -> dict:
     env = bool(os.environ.get("ANTHROPIC_API_KEY", "").strip())
     cli = cli_found(cfg)
     from . import api_pool
-    anthropic_pool_count = len(api_pool.stored_keys("anthropic"))
+    anth_legacy = stored_api_key(KEY_SECRET) or (os.environ.get("ANTHROPIC_API_KEY", "").strip() or None)
+    try:
+        anthropic_pool_count = len(api_pool.stored_keys("anthropic"))
+        anthropic_effective_count = len(api_pool.keys_for("anthropic", anth_legacy, "ANTHROPIC_API_KEY"))
+    except Exception:  # noqa: BLE001 - status must remain available if the secret store is locked
+        anthropic_pool_count = anthropic_effective_count = 0
     providers = {}
     for p, spec in OPENAI_PROVIDERS.items():
         pk_stored = stored_api_key(spec["secret"]) is not None
         pk_env = bool(os.environ.get(spec["env"], "").strip())
-        pool_count = len(api_pool.stored_keys(p))
+        multi_env = bool(os.environ.get(p.upper().replace("-", "_") + "_API_KEYS", "").strip())
+        try:
+            pool_count = len(api_pool.stored_keys(p))
+            effective_count = len(api_pool.keys_for(p, stored_api_key(spec["secret"]) or
+                                                    (os.environ.get(spec["env"], "").strip() or None), spec["env"]))
+        except Exception:  # noqa: BLE001 - status must remain available if the secret store is locked
+            pool_count = effective_count = 0
         providers[p] = {
             "label": spec["label"],
             "key_stored": pk_stored,
-            "key_from_env": pk_env and not pk_stored,
+            "key_from_env": (pk_env or multi_env) and not pk_stored,
             "pool_key_count": pool_count,
-            "configured": pk_stored or pk_env or pool_count > 0,
+            "effective_key_count": effective_count,
+            "configured": pk_stored or pk_env or multi_env or pool_count > 0 or effective_count > 0,
             "key_required": bool(spec.get("key_required")),
             "base_url": provider_base_url(p, cfg),
         }
     if act == "api":
-        ready = stored or env or anthropic_pool_count > 0
+        ready = stored or env or anthropic_effective_count > 0
         cur_model = api_model(cfg)
     elif act == "cli":
         ready = cli
@@ -481,8 +493,9 @@ def status(cfg) -> dict:
         cur_model = str(cfg.ai.model)
     text_m, vis_m = openai_models(cfg, act) if act in OPENAI_PROVIDERS else ("", "")
     active_provider_configured = bool(act in providers and providers[act]["configured"])
-    return {"configured": stored or env or anthropic_pool_count > 0 or active_provider_configured, "key_stored": stored,
-            "key_from_env": env and not stored, "pool_key_count": anthropic_pool_count,
+    return {"configured": stored or env or anthropic_effective_count > 0 or active_provider_configured, "key_stored": stored,
+            "key_from_env": (env or bool(os.environ.get("ANTHROPIC_API_KEYS", "").strip())) and not stored,
+            "pool_key_count": anthropic_pool_count, "effective_key_count": anthropic_effective_count,
             "backend_setting": backend_setting(cfg), "backend": act, "cli_found": cli, "ready": bool(ready),
             "model": cur_model, "api_model": api_model(cfg),
             "openai_model": str(getattr(cfg.ai, "openai_model", "") or ""),
