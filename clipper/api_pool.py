@@ -106,6 +106,10 @@ def retryable_error(error: BaseException) -> bool:
         import re
         match = re.search(r"HTTP\s+(401|403|408|409|425|429|5\d\d)", str(error), re.I)
         status = int(match.group(1)) if match else None
+    message = str(error).lower()
+    if any(term in message for term in ("rate limit", "quota exceeded", "spending limit", "temporarily unavailable",
+                                         "rejected the api key", "authentication failed")):
+        return True
     return status in (401, 403, 408, 409, 425, 429) or (isinstance(status, int) and 500 <= status <= 599)
 
 
