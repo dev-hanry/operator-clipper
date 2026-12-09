@@ -480,7 +480,8 @@ def status(cfg) -> dict:
         ready = False
         cur_model = str(cfg.ai.model)
     text_m, vis_m = openai_models(cfg, act) if act in OPENAI_PROVIDERS else ("", "")
-    return {"configured": stored or env or anthropic_pool_count > 0, "key_stored": stored,
+    active_provider_configured = bool(act in providers and providers[act]["configured"])
+    return {"configured": stored or env or anthropic_pool_count > 0 or active_provider_configured, "key_stored": stored,
             "key_from_env": env and not stored, "pool_key_count": anthropic_pool_count,
             "backend_setting": backend_setting(cfg), "backend": act, "cli_found": cli, "ready": bool(ready),
             "model": cur_model, "api_model": api_model(cfg),
