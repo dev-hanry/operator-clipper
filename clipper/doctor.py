@@ -176,7 +176,11 @@ def check_ai(cfg) -> Check:
     fix = "Settings > AI: connect a free/OpenAI-compatible provider (Groq, Gemini, Ollama, OpenCode, Custom), paste an Anthropic API key, or install Claude Code"
     if st["backend"] == "api":
         if st["configured"]:
-            return Check(OK, "AI backend", f"Anthropic API key {'from ANTHROPIC_API_KEY' if st['key_from_env'] else 'stored'}, model {st['api_model']}")
+            if st.get("pool_key_count"):
+                source = f"{st['pool_key_count']} Anthropic key(s) in the API pool"
+            else:
+                source = "Anthropic API key from ANTHROPIC_API_KEY" if st["key_from_env"] else "Anthropic API key stored"
+            return Check(OK, "AI backend", f"{source}, model {st['api_model']}")
         return Check(FAIL, "AI backend", "ai.backend is \"api\" but no key is stored", fix)
     if st["backend"] == "cli":
         if st["cli_found"]:
