@@ -21,7 +21,7 @@ def test_anthropic_quota_failure_falls_back_to_configured_groq():
          mock.patch.object(ai, "_run_api", side_effect=RuntimeError("Anthropic rate limit or spending limit reached")), \
          mock.patch.object(ai, "provider_base_url", return_value="https://api.groq.com/openai/v1"), \
          mock.patch.object(ai, "provider_key", side_effect=lambda p: "groq-key" if p == "groq" else None), \
-         mock.patch.object(ai, "openai_models", side_effect=lambda cfg, p: ("llama-3.3-70b-versatile", "") if p == "groq" else ("", "")), \
+         mock.patch.object(ai, "openai_models", side_effect=lambda cfg, p, **kwargs: ("llama-3.3-70b-versatile", "") if p == "groq" else ("", "")), \
          mock.patch.object(ai, "_run_openai", return_value={"score": 8}) as run_openai, \
          mock.patch("clipper.api_pool.keys_for", return_value=["groq-key"]):
         result = ai.run_claude(cfg, "prompt")
