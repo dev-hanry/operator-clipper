@@ -217,7 +217,7 @@ def test_api_backend_without_a_key_says_so(cfg):
 
 def test_settings_schema_accepts_the_new_keys():
     from clipper import config as C
-    assert C.SETTINGS_SCHEMA["ai.backend"]["values"] == ("auto", "cli", "api")
+    assert C.SETTINGS_SCHEMA["ai.backend"]["values"] == ("auto", "cli", "api", "groq", "gemini", "ollama", "opencode", "custom")
     assert C.SETTINGS_SCHEMA["ai.api_model"] == {"t": "str", "maxlen": 60}
     with pytest.raises(ValueError):
         C._check_value("ai.backend", C.SETTINGS_SCHEMA["ai.backend"], "gpt")
