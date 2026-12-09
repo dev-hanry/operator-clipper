@@ -43,7 +43,7 @@ def _fake_groq_runtime(monkeypatch, keys, http_json):
     monkeypatch.setattr(ai, "provider_key",
                         lambda provider: "FAKE_GROQ_LEGACY_KEY" if provider == "groq" else None)
     monkeypatch.setattr(ai, "openai_models",
-                        lambda cfg, provider: ("llama-3.3-70b-versatile", "") if provider == "groq" else ("", ""))
+                        lambda cfg, provider, **kwargs: ("llama-3.3-70b-versatile", "") if provider == "groq" else ("", ""))
     monkeypatch.setattr(ai, "_http_json", http_json)
 
 
