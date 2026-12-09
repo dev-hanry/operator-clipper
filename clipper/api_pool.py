@@ -34,54 +34,86 @@ def _normalise(values: Iterable[str | None]) -> list[str]:
     return out
 
 
-def keys_for(provider: str, legacy_key: str | None = None, env_name: str | None = None) -> list[str]:
-    """Return unique keys in pool, multi-key env, legacy env, then legacy-store order."""
+def _check_provider(provider: str) -> None:
     if not provider or any(c not in "abcdefghijklmnopqrstuvwxyz0123456789_-" for c in provider):
         raise ValueError("invalid provider name")
-    stored: list[str] = []
+
+
+def stored_keys(provider: str) -> list[str]:
+    """Return only keys saved in this provider's editable pool."""
+    _check_provider(provider)
     raw = secrets.get(_SECRET_PREFIX + provider)
-    if raw:
-        try:
-            data = json.loads(raw)
-            if isinstance(data, list):
-                stored = [str(x) for x in data if isinstance(x, str)]
-        except (TypeError, ValueError):
-            pass
+    if not raw:
+        return []
+    try:
+        data = json.loads(raw)
+    except (TypeError, ValueError):
+        return []
+    if not isinstance(data, list):
+        return []
+    return _normalise(x for x in data if isinstance(x, str))
+
+
+def keys_for(provider: str, legacy_key: str | None = None, env_name: str | None = None) -> list[str]:
+    """Return unique keys in pool, multi-key env, legacy env, then legacy-store order."""
+    _check_provider(provider)
+    stored = stored_keys(provider)
     multi_env = os.environ.get(provider.upper().replace("-", "_") + "_API_KEYS", "")
     legacy_env = os.environ.get(env_name or "", "")
     return _normalise([*stored, multi_env, legacy_env, legacy_key])
 
 
 def add_key(provider: str, key: str) -> int:
-    """Add a key to the encrypted/OS-backed secret store without returning it."""
+    """Add a key to the editable pool without returning key material."""
+    _check_provider(provider)
     if not isinstance(key, str) or not key.strip():
         raise ValueError("API key cannot be empty")
-    current = keys_for(provider)
     candidate = key.strip()
-    if candidate not in current:
-        current.append(candidate)
-        secrets.set(_SECRET_PREFIX + provider, json.dumps(current))
-    secrets._remember(candidate)
-    return len(current)
+    with _LOCK:
+        current = stored_keys(provider)
+        if candidate not in current:
+            current.append(candidate)
+            secrets.set(_SECRET_PREFIX + provider, json.dumps(current))
+        secrets._remember(candidate)
+        return len(current)
 
 
 def remove_key(provider: str, index: int) -> int:
     """Remove a key by its zero-based position in the stored pool."""
-    raw = secrets.get(_SECRET_PREFIX + provider)
-    try:
-        current = json.loads(raw) if raw else []
-    except ValueError:
-        current = []
-    if not isinstance(current, list) or index < 0 or index >= len(current):
-        raise IndexError("API key index does not exist")
-    current.pop(index)
-    if current:
-        secrets.set(_SECRET_PREFIX + provider, json.dumps(current))
-    else:
-        secrets.delete(_SECRET_PREFIX + provider)
+    _check_provider(provider)
+    if isinstance(index, bool) or not isinstance(index, int):
+        raise ValueError("key index must be a whole number")
     with _LOCK:
+        current = stored_keys(provider)
+        if index < 0 or index >= len(current):
+            raise IndexError("API key index does not exist")
+        current.pop(index)
+        if current:
+            secrets.set(_SECRET_PREFIX + provider, json.dumps(current))
+        else:
+            secrets.delete(_SECRET_PREFIX + provider)
         _NEXT.pop(provider, None)
-    return len(current)
+        return len(current)
+
+
+def move_key(provider: str, index: int, direction: str) -> int:
+    """Move one stored key up or down in the provider's priority order."""
+    _check_provider(provider)
+    if isinstance(index, bool) or not isinstance(index, int):
+        raise ValueError("key index must be a whole number")
+    if direction not in ("up", "down"):
+        raise ValueError("direction must be 'up' or 'down'")
+    with _LOCK:
+        current = stored_keys(provider)
+        if index < 0 or index >= len(current):
+            raise IndexError("API key index does not exist")
+        target = index - 1 if direction == "up" else index + 1
+        if target < 0 or target >= len(current):
+            raise IndexError("key is already at that priority boundary")
+        current[index], current[target] = current[target], current[index]
+        secrets.set(_SECRET_PREFIX + provider, json.dumps(current))
+        _NEXT.pop(provider, None)
+        return len(current)
 
 
 def key_labels(provider: str, legacy_key: str | None = None, env_name: str | None = None) -> list[str]:
