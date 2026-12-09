@@ -51,6 +51,7 @@ DEFAULTS: dict = {
                  "font_size": 92, "mode": "reactions"},
     "ai": {"enabled": True, "cli": "~/.local/bin/claude", "model": "sonnet",
            "backend": "auto",            # auto | cli | api | groq | gemini | ollama | opencode | custom
+           "allow_provider_fallback": False,  # cross-provider failover requires explicit opt-in
            "api_model": "claude-opus-5-5",
            "openai_model": "",
            "openai_vision_model": "",
@@ -340,6 +341,7 @@ SETTINGS_SCHEMA: dict[str, dict] = {
     "audio.music_db": {"t": "num", "min": -40, "max": 0},
     "ai.enabled": {"t": "bool"},
     "ai.backend": {"t": "enum", "values": ("auto", "cli", "api", "groq", "gemini", "ollama", "opencode", "custom")},
+    "ai.allow_provider_fallback": {"t": "bool"},
     "ai.api_model": {"t": "str", "maxlen": 60},
     "ai.openai_model": {"t": "str", "maxlen": 160},
     "ai.openai_vision_model": {"t": "str", "maxlen": 160},
