@@ -494,6 +494,7 @@ def _run_api(cfg, prompt: str, image: Path | None = None, raw: bool = False):
 
     def _request(active_key):
         secrets._remember(active_key)
+        # Disable SDK retries so a retryable failure moves to the next pooled key immediately.
         client = anthropic.Anthropic(api_key=active_key, max_retries=0, timeout=float(cfg.ai.timeout_seconds))
         if model in FALLBACK_MODELS:
             return client.beta.messages.create(betas=[FALLBACK_BETA], fallbacks="default", **kw)
