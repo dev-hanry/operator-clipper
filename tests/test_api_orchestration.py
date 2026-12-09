@@ -65,7 +65,8 @@ def test_pool_keys_do_not_hide_the_legacy_single_provider_key():
 
 
 def test_anthropic_quota_failure_falls_back_to_configured_groq():
-    cfg = SimpleNamespace(ai=SimpleNamespace(openai_model="", openai_vision_model="", frames=True))
+    cfg = SimpleNamespace(ai=SimpleNamespace(openai_model="", openai_vision_model="", frames=True,
+                                                 allow_provider_fallback=True))
     with mock.patch.object(ai, "active_backend", return_value="api"), \
          mock.patch.object(ai, "api_key", return_value="anthropic-key"), \
          mock.patch.object(ai, "_run_api", side_effect=RuntimeError("Anthropic rate limit or spending limit reached")), \
@@ -141,7 +142,8 @@ def test_anthropic_quota_falls_back_to_groq_and_rotates_fake_keys(monkeypatch):
                             RuntimeError("Anthropic rate limit or spending limit reached")))
 
     cfg = SimpleNamespace(ai=SimpleNamespace(
-        openai_model="", openai_vision_model="", frames=True, timeout_seconds=5
+        openai_model="", openai_vision_model="", frames=True, timeout_seconds=5,
+        allow_provider_fallback=True,
     ))
 
     assert ai.run_claude(cfg, "test prompt") == {"score": 9}
@@ -189,6 +191,7 @@ def test_custom_primary_model_does_not_block_fallback_to_provider_default(monkey
         openai_vision_model="custom-groq-vision-id",
         frames=True,
         timeout_seconds=5,
+        allow_provider_fallback=True,
     ))
     keys = {
         "groq": ["FAKE_GROQ_PRIMARY_KEY"],
@@ -228,4 +231,30 @@ def test_custom_primary_model_does_not_block_fallback_to_provider_default(monkey
         ("groq", "FAKE_GROQ_PRIMARY_KEY", "custom-groq-model-id"),
         ("gemini", "FAKE_GEMINI_FALLBACK_KEY", "gemini-2.5-flash"),
     ]
+
+def test_cross_provider_fallback_is_disabled_by_default():
+    from types import SimpleNamespace
+
+    cfg = SimpleNamespace(ai=SimpleNamespace(
+        openai_model="", openai_vision_model="", frames=True,
+        allow_provider_fallback=False,
+    ))
+    with mock.patch.object(ai, "active_backend", return_value="api"), \
+         mock.patch.object(ai, "api_key", return_value="FAKE_ANTHROPIC_KEY"), \
+         mock.patch.object(ai, "_run_api",
+                           side_effect=RuntimeError("Anthropic rate limit or spending limit reached")) as primary, \
+         mock.patch.object(ai, "provider_base_url") as other_provider_url:
+        try:
+            ai.run_claude(cfg, "private prompt")
+            assert False, "expected primary-provider error"
+        except RuntimeError as error:
+            assert "rate limit" in str(error).lower()
+    primary.assert_called_once()
+    other_provider_url.assert_not_called()
+
+
+def test_cross_provider_fallback_setting_is_present_in_defaults():
+    from clipper.config import DEFAULTS
+
+    assert DEFAULTS["ai"]["allow_provider_fallback"] is False
 
