@@ -689,10 +689,19 @@ function renderAi(){const d=AI;if(!d)return;
  let t="Using: "+where+". ";
  if(!d.enabled){t+="All AI calls are disabled; local senses, Whisper, and MediaPipe handle clipping."}
  else if(OAI_PROVIDERS.includes(d.backend)){
-  const p=(d.providers&&d.providers[d.backend])||{};
-  t+=p.key_stored?"API key is saved.":p.key_from_env?"API key set via environment variable.":p.key_required?"No API key saved yet.":"No key required.";
+  const p=(d.providers&&d.providers[d.backend])||{},parts=[];
+  if(p.pool_key_count)parts.push(p.pool_key_count+" key"+(p.pool_key_count===1?"":"s")+" saved in the API pool.");
+  if(p.key_stored)parts.push("A separate single API key is saved.");
+  else if(p.key_from_env)parts.push("A single API key is set through the environment.");
+  if(!parts.length)parts.push(p.key_required?"No API key saved yet.":"No key required.");
+  t+=parts.join(" ");
  }else{
-  t+=d.key_stored?"An API key is saved.":d.key_from_env?"A key is set in the ANTHROPIC_API_KEY environment variable (read only).":"No API key saved.";
+  const parts=[];
+  if(d.pool_key_count)parts.push(d.pool_key_count+" additional key"+(d.pool_key_count===1?"":"s")+" saved in the API pool.");
+  if(d.key_stored)parts.push("A separate Anthropic API key is saved.");
+  else if(d.key_from_env)parts.push("A single key is set in ANTHROPIC_API_KEY (read only).");
+  if(!parts.length)parts.push("No Anthropic API key saved.");
+  t+=parts.join(" ");
   if(d.backend_setting!=="api")t+=d.cli_found?" Claude Code was found.":" Claude Code was not found.";
  }
  if(d.enabled&&!d.ready)t+=" Not ready: configure a key/URL or switch provider.";
