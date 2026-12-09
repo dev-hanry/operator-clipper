@@ -111,7 +111,8 @@ def test_pool_only_provider_is_selected_in_auto_mode_and_reported_ready(cfg):
     api_pool.add_key("groq", key)
     cfg.ai.backend = "auto"
 
-    assert ai.provider_key("groq") == key
+    assert ai.provider_key("groq") is None  # the legacy single-key slot is empty
+    assert ai._provider_has_keys("groq", ai.provider_key("groq"), "GROQ_API_KEY")
     assert ai.active_backend(cfg) == "groq"
     status = ai.status(cfg)
     assert status["backend"] == "groq" and status["ready"] is True
