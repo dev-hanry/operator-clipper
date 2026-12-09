@@ -410,16 +410,25 @@ def api_model(cfg) -> str:
     return API_MODEL_ALIASES.get(m.lower(), m)
 
 
-def openai_models(cfg, provider: str) -> tuple[str, str]:
-    """(text_model, vision_model) for an OpenAI-compatible provider."""
+def openai_models(cfg, provider: str, *, use_provider_default: bool = False) -> tuple[str, str]:
+    """(text_model, vision_model) for a provider.
+
+    The Settings model fields belong to the selected primary provider. A
+    fallback provider must use its own known defaults instead of receiving a
+    model ID that may not exist on that provider.
+    """
     spec = OPENAI_PROVIDERS.get(provider) or {}
-    text_m = str(getattr(cfg.ai, "openai_model", "") or spec.get("default_model", "")).strip()
-    vis_m = str(getattr(cfg.ai, "openai_vision_model", "") or "").strip()
-    if not vis_m:
-        if text_m and is_vision_model(text_m):
-            vis_m = text_m
-        elif spec.get("default_vision_model"):
-            vis_m = spec["default_vision_model"]
+    if use_provider_default:
+        text_m = str(spec.get("default_model", "")).strip()
+        vis_m = str(spec.get("default_vision_model", "")).strip()
+    else:
+        text_m = str(getattr(cfg.ai, "openai_model", "") or spec.get("default_model", "")).strip()
+        vis_m = str(getattr(cfg.ai, "openai_vision_model", "") or "").strip()
+        if not vis_m:
+            if text_m and is_vision_model(text_m):
+                vis_m = text_m
+            elif spec.get("default_vision_model"):
+                vis_m = spec["default_vision_model"]
     return text_m or vis_m, vis_m
 
 
@@ -662,7 +671,8 @@ def _strip_think(text: str) -> str:
     return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
 
 
-def _run_openai(cfg, provider: str, prompt: str, image: Path | None = None, raw: bool = False):
+def _run_openai(cfg, provider: str, prompt: str, image: Path | None = None, raw: bool = False,
+                *, use_provider_default: bool = False):
     """Call an OpenAI-compatible provider with automatic rotation across its key pool."""
     import base64
     from . import secrets, api_pool
@@ -677,7 +687,7 @@ def _run_openai(cfg, provider: str, prompt: str, image: Path | None = None, raw:
         secrets.prime([spec["secret"]])
         for active_key in keys:
             secrets._remember(active_key)
-    text_model, vis_model = openai_models(cfg, provider)
+    text_model, vis_model = openai_models(cfg, provider, use_provider_default=use_provider_default)
     use_image = image is not None and bool(getattr(cfg.ai, "frames", True)) and bool(vis_model)
     model = vis_model if use_image else text_model
     if not model:
@@ -735,13 +745,11 @@ def run_claude(cfg, prompt: str, stop=None, image: Path | None = None, raw: bool
     from . import api_pool
     primary = act
     candidates = [primary]
-    # Cross-provider fallback uses each provider's own default model. If the
-    # user has selected a custom shared model ID, do not guess that it exists
-    # on another provider.
-    explicit_model = bool(str(getattr(cfg.ai, "openai_model", "") or "").strip())
-    if not explicit_model:
-        fallback_order = ["api", *OPENAI_PROVIDERS.keys()]
-        candidates.extend(p for p in fallback_order if p != primary)
+    # A manually selected OpenAI-compatible model belongs only to the primary
+    # provider. Always allow cross-provider fallback, but resolve each fallback
+    # provider with its own defaults rather than reusing the primary model ID.
+    fallback_order = ["api", *OPENAI_PROVIDERS.keys()]
+    candidates.extend(p for p in fallback_order if p != primary)
 
     last_error = None
     for candidate in candidates:
@@ -754,12 +762,14 @@ def run_claude(cfg, prompt: str, stop=None, image: Path | None = None, raw: bool
                 continue
             if spec.get("key_required") and not api_pool.keys_for(candidate, provider_key(candidate), spec.get("env")):
                 continue
-            if not openai_models(cfg, candidate)[0]:
+            use_provider_default = candidate != primary
+            if not openai_models(cfg, candidate, use_provider_default=use_provider_default)[0]:
                 continue
         try:
             if candidate == "api":
                 return _run_api(cfg, prompt, image, raw)
-            return _run_openai(cfg, candidate, prompt, image, raw)
+            return _run_openai(cfg, candidate, prompt, image, raw,
+                                use_provider_default=(candidate != primary))
         except Exception as error:
             last_error = error
             if not api_pool.retryable_error(error):
