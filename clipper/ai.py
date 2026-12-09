@@ -392,11 +392,15 @@ def active_backend(cfg) -> str:
         return want
     if api_key():
         return "api"
+    # Prefer configured API providers over the local CLI so multi-provider
+    # rollover remains available when the primary provider is exhausted.
+    for p in ("groq", "gemini", "opencode", "ollama", "custom"):
+        spec = OPENAI_PROVIDERS[p]
+        if (provider_key(p) or (p == "custom" and provider_base_url("custom", cfg))
+                or (not spec.get("key_required") and p == "ollama" and provider_base_url(p, cfg))):
+            return p
     if cli_found(cfg):
         return "cli"
-    for p in ("groq", "gemini", "opencode", "ollama", "custom"):
-        if provider_key(p) or (p == "custom" and provider_base_url("custom", cfg)):
-            return p
     return "none"
 
 
