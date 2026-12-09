@@ -470,29 +470,32 @@ def _api_error_text(e: Exception) -> str:
 
 
 def _run_api(cfg, prompt: str, image: Path | None = None, raw: bool = False):
-    """One Messages API call with the official SDK. The frame contact sheet goes first, then the prompt."""
+    """Call Anthropic with automatic rotation across the configured Anthropic key pool."""
     import base64
     import anthropic
-    from . import secrets
-    key = api_key()
-    if not key:
+    from . import secrets, api_pool
+    keys = api_pool.keys_for("anthropic", api_key(), "ANTHROPIC_API_KEY")
+    if not keys:
         raise RuntimeError("No Anthropic API key: add one in Settings > AI (or set ANTHROPIC_API_KEY).")
     secrets.prime([KEY_SECRET])
-    secrets._remember(key)          # scrub() knows it even when it came from the environment
     model = api_model(cfg)
     content: list = []
     if image:
         content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
                                                     "data": base64.b64encode(Path(image).read_bytes()).decode()}})
     content.append({"type": "text", "text": prompt})
-    client = anthropic.Anthropic(api_key=key, max_retries=2, timeout=float(cfg.ai.timeout_seconds))
     kw = dict(model=model, max_tokens=API_MAX_TOKENS, output_config={"effort": "medium"},
-              messages=[{"role": "user", "content": content}])   # no thinking / temperature: adaptive thinking is on by itself
-    try:
+              messages=[{"role": "user", "content": content}])
+
+    def _request(active_key):
+        secrets._remember(active_key)
+        client = anthropic.Anthropic(api_key=active_key, max_retries=0, timeout=float(cfg.ai.timeout_seconds))
         if model in FALLBACK_MODELS:
-            resp = client.beta.messages.create(betas=[FALLBACK_BETA], fallbacks="default", **kw)
-        else:
-            resp = client.messages.create(**kw)
+            return client.beta.messages.create(betas=[FALLBACK_BETA], fallbacks="default", **kw)
+        return client.messages.create(**kw)
+
+    try:
+        resp = api_pool.call_with_rotation("anthropic", keys, _request)
     except anthropic.AuthenticationError:
         raise RuntimeError(AUTH_MSG) from None
     except anthropic.RateLimitError as e:
@@ -506,15 +509,14 @@ def _run_api(cfg, prompt: str, image: Path | None = None, raw: bool = False):
         det = getattr(resp, "stop_details", None)
         cat = getattr(det, "category", None) if det is not None else None
         raise RuntimeError("Claude declined this request" + (f" ({cat})" if cat else ""))
-    text = "".join(getattr(b, "text", "") or "" for b in (getattr(resp, "content", None) or [])
-                   if getattr(b, "type", None) == "text")
+    text = "".join(getattr(block, "text", "") or "" for block in (getattr(resp, "content", None) or [])
+                   if getattr(block, "type", None) == "text")
     if raw:
         return text
     obj = extract_json(text)
     if obj is None:
         raise ValueError(f"no JSON in claude reply: {text[:200]!r}")
     return obj
-
 
 def _run_cli(cfg, prompt: str, image: Path | None = None, raw: bool = False):
     """Run `claude -p` headless from a neutral cwd with ALL tools disabled. Raises on any failure.
@@ -655,26 +657,27 @@ def _strip_think(text: str) -> str:
 
 
 def _run_openai(cfg, provider: str, prompt: str, image: Path | None = None, raw: bool = False):
-    """One Chat Completions API call to an OpenAI-compatible provider (Groq, Gemini, Ollama, OpenCode, Custom)."""
+    """Call an OpenAI-compatible provider with automatic rotation across its key pool."""
     import base64
-    from . import secrets
+    from . import secrets, api_pool
     spec = OPENAI_PROVIDERS[provider]
     url = provider_base_url(provider, cfg)
     if not url:
         raise RuntimeError(f"{spec['label']}: Base URL is not set in Settings > AI.")
-    key = provider_key(provider)
-    if spec.get("key_required") and not key:
+    keys = api_pool.keys_for(provider, provider_key(provider), spec.get("env"))
+    if spec.get("key_required") and not keys:
         raise RuntimeError(f"No {spec['label']} API key: add one in Settings > AI.")
-    if key:
+    if keys:
         secrets.prime([spec["secret"]])
-        secrets._remember(key)
+        for active_key in keys:
+            secrets._remember(active_key)
     text_model, vis_model = openai_models(cfg, provider)
     use_image = image is not None and bool(getattr(cfg.ai, "frames", True)) and bool(vis_model)
     model = vis_model if use_image else text_model
     if not model:
         raise RuntimeError(f"No model selected for {spec['label']}: pick one in Settings > AI.")
 
-    def _call(with_image: bool, mdl: str) -> dict:
+    def _call(with_image: bool, mdl: str, active_key: str | None) -> dict:
         if with_image:
             b64 = base64.b64encode(Path(image).read_bytes()).decode()
             content: list | str = [
@@ -684,17 +687,18 @@ def _run_openai(cfg, provider: str, prompt: str, image: Path | None = None, raw:
         else:
             content = prompt
         body = {"model": mdl, "messages": [{"role": "user", "content": content}], "temperature": 0.3}
-        return _http_json(f"{url}/chat/completions", method="POST", body=body, key=key,
+        return _http_json(f"{url}/chat/completions", method="POST", body=body, key=active_key,
                           timeout=float(cfg.ai.timeout_seconds))
 
     try:
-        resp = _call(use_image, model)
+        resp = api_pool.call_with_rotation(provider, keys,
+                                           lambda active_key: _call(use_image, model, active_key))
     except RuntimeError as e:
-        # If the selected vision model or endpoint rejected image_url, retry text-only automatically
         if use_image and text_model and ("HTTP 400" in str(e) or "HTTP 422" in str(e)):
             log.warning("%s model %s rejected image input (%s); retrying text-only with %s",
                         provider, model, str(e)[:120], text_model)
-            resp = _call(False, text_model)
+            resp = api_pool.call_with_rotation(provider, keys,
+                                               lambda active_key: _call(False, text_model, active_key))
         else:
             raise
     choices = resp.get("choices") or []
@@ -702,7 +706,7 @@ def _run_openai(cfg, provider: str, prompt: str, image: Path | None = None, raw:
         raise RuntimeError(f"{spec['label']} returned no choices")
     msg = (choices[0].get("message") or {}).get("content")
     if isinstance(msg, list):
-        text = "".join(str(p.get("text") or "") for p in msg if isinstance(p, dict))
+        text = "".join(str(part.get("text") or "") for part in msg if isinstance(part, dict))
     else:
         text = str(msg or "")
     text = _strip_think(text)
@@ -712,7 +716,6 @@ def _run_openai(cfg, provider: str, prompt: str, image: Path | None = None, raw:
     if obj is None:
         raise ValueError(f"no JSON in {spec['label']} reply: {text[:200]!r}")
     return obj
-
 
 def run_claude(cfg, prompt: str, stop=None, image: Path | None = None, raw: bool = False):
     """Ask the configured AI (Anthropic API, Claude Code CLI, or OpenAI-compatible provider).
