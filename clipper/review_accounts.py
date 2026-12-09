@@ -40,6 +40,7 @@ def connections_view(cfg) -> list[dict]:
 
 
 def get_accounts(h):
+    from . import ai
     cfg, store = h.cfg, h.store
     now = time.time()
     w = h._watcher()["running"]
@@ -49,7 +50,7 @@ def get_accounts(h):
              "accounts": [posting.summary(cfg, store, a, now, watcher_running=w) for a in data["accounts"]],
              "connections": connections_view(cfg),
              "google": {"client_secret": secrets.has("google:client_secret")},
-             "keys": {"youtube_api": secrets.has("key:youtube_api"), "anthropic": secrets.has("anthropic:api_key")},
+             "keys": {"youtube_api": secrets.has("key:youtube_api"), "anthropic": bool(ai.api_key())},
              "secret_backend": secrets.backend(),
              "ceilings": accounts.CEILING,
              "watcher_running": w,
