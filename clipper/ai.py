@@ -279,7 +279,7 @@ API_MODEL_ALIASES = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "
 FALLBACK_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2")   # models that take the server-side fallback beta
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 API_MAX_TOKENS = 16000
-UNAVAILABLE_MSG = ("The AI is not connected. In Settings > AI add an Anthropic API key, connect a free/OpenAI-compatible "
+UNAVAILABLE_MSG = ("The AI is not connected. In Settings > API Keys add a key, connect a free/OpenAI-compatible "
                    "provider (Groq, Gemini AI Studio, Ollama, OpenCode Go, or Custom), or install Claude Code.")
 AUTH_MSG = "Anthropic rejected the API key: replace it in Settings > AI"
 
@@ -481,6 +481,7 @@ def status(cfg) -> dict:
             "configured": pk_stored or pk_env or multi_env or pool_count > 0 or effective_count > 0,
             "key_required": bool(spec.get("key_required")),
             "base_url": provider_base_url(p, cfg),
+            "default_model": str(spec.get("default_model") or ""),
         }
     if act == "api":
         ready = stored or env or anthropic_effective_count > 0
@@ -518,16 +519,18 @@ def _api_error_text(e: Exception) -> str:
     return secrets.scrub(str(e))[:300]
 
 
-def _run_api(cfg, prompt: str, image: Path | None = None, raw: bool = False):
+def _run_api(cfg, prompt: str, image: Path | None = None, raw: bool = False, trace: dict | None = None):
     """Call Anthropic with automatic rotation across the configured Anthropic key pool."""
     import base64
     import anthropic
     from . import secrets, api_pool
     keys = api_pool.keys_for("anthropic", api_key(), "ANTHROPIC_API_KEY")
     if not keys:
-        raise RuntimeError("No Anthropic API key: add one in Settings > AI (or set ANTHROPIC_API_KEY).")
+        raise RuntimeError("No Anthropic API key: add one in Settings > API Keys (or set ANTHROPIC_API_KEY).")
     secrets.prime([KEY_SECRET])
     model = api_model(cfg)
+    if trace is not None:
+        trace["model"] = model
     content: list = []
     if image:
         content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
@@ -545,7 +548,9 @@ def _run_api(cfg, prompt: str, image: Path | None = None, raw: bool = False):
         return client.messages.create(**kw)
 
     try:
-        resp = api_pool.call_with_rotation("anthropic", keys, _request)
+        resp = api_pool.call_with_rotation(
+            "anthropic", keys, _request,
+            on_success=(lambda k: trace.update(key_tail=api_pool.tail(k))) if trace is not None else None)
     except anthropic.AuthenticationError:
         raise RuntimeError(AUTH_MSG) from None
     except anthropic.RateLimitError as e:
@@ -667,7 +672,15 @@ def discover_models(cfg, provider: str, base_url: str | None = None, api_key_ove
     url = (base_url or provider_base_url(provider, cfg)).strip().rstrip("/")
     if not url:
         raise RuntimeError(f"{spec['label']}: enter a Base URL first.")
-    key = (api_key_override or "").strip() or provider_key(provider)
+    # Model discovery must use the same provider-scoped key pool as normal AI
+    # requests. `provider_key()` only reads the legacy single-key slot, so it
+    # is empty when the user has added a key through the API Keys screen.
+    if api_key_override and api_key_override.strip():
+        key = api_key_override.strip()
+    else:
+        from . import api_pool
+        keys = api_pool.keys_for(provider, provider_key(provider), spec.get("env", ""))
+        key = keys[0] if keys else None
     if spec.get("key_required") and not key:
         raise RuntimeError(f"{spec['label']}: save an API key first.")
     data = _http_json(f"{url}/models", method="GET", key=key, timeout=20.0)
@@ -707,17 +720,17 @@ def _strip_think(text: str) -> str:
 
 
 def _run_openai(cfg, provider: str, prompt: str, image: Path | None = None, raw: bool = False,
-                *, use_provider_default: bool = False):
+                *, use_provider_default: bool = False, trace: dict | None = None):
     """Call an OpenAI-compatible provider with automatic rotation across its key pool."""
     import base64
     from . import secrets, api_pool
     spec = OPENAI_PROVIDERS[provider]
     url = provider_base_url(provider, cfg)
     if not url:
-        raise RuntimeError(f"{spec['label']}: Base URL is not set in Settings > AI.")
+        raise RuntimeError(f"{spec['label']}: Base URL is not set in Settings > Active AI.")
     keys = api_pool.keys_for(provider, provider_key(provider), spec.get("env"))
     if spec.get("key_required") and not keys:
-        raise RuntimeError(f"No {spec['label']} API key: add one in Settings > AI.")
+        raise RuntimeError(f"No {spec['label']} API key: add one in Settings > API Keys.")
     if keys:
         secrets.prime([spec["secret"]])
         for active_key in keys:
@@ -726,7 +739,10 @@ def _run_openai(cfg, provider: str, prompt: str, image: Path | None = None, raw:
     use_image = image is not None and bool(getattr(cfg.ai, "frames", True)) and bool(vis_model)
     model = vis_model if use_image else text_model
     if not model:
-        raise RuntimeError(f"No model selected for {spec['label']}: pick one in Settings > AI.")
+        raise RuntimeError(f"No model selected for {spec['label']}: pick one in Settings > Active AI.")
+    if trace is not None:
+        trace["model"] = model
+    on_ok = (lambda k: trace.update(key_tail=api_pool.tail(k))) if trace is not None else None
 
     def _call(with_image: bool, mdl: str, active_key: str | None) -> dict:
         if with_image:
@@ -743,13 +759,17 @@ def _run_openai(cfg, provider: str, prompt: str, image: Path | None = None, raw:
 
     try:
         resp = api_pool.call_with_rotation(provider, keys,
-                                           lambda active_key: _call(use_image, model, active_key))
+                                           lambda active_key: _call(use_image, model, active_key),
+                                           on_success=on_ok)
     except RuntimeError as e:
         if use_image and text_model and ("HTTP 400" in str(e) or "HTTP 422" in str(e)):
             log.warning("%s model %s rejected image input (%s); retrying text-only with %s",
                         provider, model, str(e)[:120], text_model)
+            if trace is not None:
+                trace["model"] = text_model
             resp = api_pool.call_with_rotation(provider, keys,
-                                               lambda active_key: _call(False, text_model, active_key))
+                                               lambda active_key: _call(False, text_model, active_key),
+                                               on_success=on_ok)
         else:
             raise
     choices = resp.get("choices") or []
@@ -816,7 +836,7 @@ def run_claude(cfg, prompt: str, stop=None, image: Path | None = None, raw: bool
     if last_error is not None:
         raise last_error
     if primary == "api" and not _provider_has_keys("anthropic", api_key(), "ANTHROPIC_API_KEY"):
-        raise RuntimeError("No Anthropic API key: add one in Settings > AI (or set ANTHROPIC_API_KEY).")
+        raise RuntimeError("No Anthropic API key: add one in Settings > API Keys (or set ANTHROPIC_API_KEY).")
     raise RuntimeError(UNAVAILABLE_MSG)
 
 
@@ -824,18 +844,132 @@ def run_claude_raw(cfg, prompt: str, image: Path | None = None) -> str:
     return run_claude(cfg, prompt, image=image, raw=True)
 
 
+def service_label(backend: str) -> str:
+    """Plain name of a backend id as shown to people."""
+    if backend == "api":
+        return "Anthropic"
+    if backend == "cli":
+        return "Claude Code"
+    if backend == "auto":
+        return "Choose automatically"
+    return str((OPENAI_PROVIDERS.get(backend) or {}).get("label") or backend)
+
+
 def check_connection(cfg) -> dict:
     """One tiny real call for the Settings > AI "Test AI" button.
-    Returns {"ok": True, "backend", "model", "reply"}; raises with a scrubbed message on failure."""
+
+    Tests ONLY the active service: it never fails over to another provider, so a pass or a failure always
+    belongs to the service named in the result. Returns {"ok", "backend", "label", "model", "key_tail", "reply"};
+    raises with a scrubbed message on failure.
+    """
     act = active_backend(cfg)
-    reply = run_claude_raw(cfg, "Reply with the single word: pong").strip()
-    if act == "api":
-        mdl = api_model(cfg)
+    prompt = "Reply with the single word: pong"
+    trace: dict = {}
+    if act == "cli":
+        reply = _run_cli(cfg, prompt, None, True)
+        trace["model"] = str(cfg.ai.model)
+    elif act == "api":
+        reply = _run_api(cfg, prompt, None, True, trace=trace)
     elif act in OPENAI_PROVIDERS:
-        mdl = openai_models(cfg, act)[0]
+        reply = _run_openai(cfg, act, prompt, None, True, trace=trace)
     else:
-        mdl = str(cfg.ai.model)
-    return {"ok": True, "backend": act, "model": mdl, "reply": reply[:40]}
+        raise RuntimeError(UNAVAILABLE_MSG)
+    return {"ok": True, "backend": act, "label": service_label(act), "model": str(trace.get("model") or ""),
+            "key_tail": str(trace.get("key_tail") or ""), "reply": str(reply or "").strip()[:40]}
+
+
+# ---------------------------------------------------------------- switching the active service
+class SwitchError(Exception):
+    """The chosen service cannot become active yet; the message says why in plain words."""
+
+
+class NeedsModel(SwitchError):
+    """The service has no model chosen and no built-in default: the person must pick one."""
+
+
+def provider_models(cfg) -> dict:
+    """Remembered text/vision model per OpenAI-compatible service: {"groq": {"text": "...", "vision": "..."}}.
+
+    The single ai.openai_model setting only ever belongs to the active service, so the model of a service
+    that is not active is kept here and put back when the person switches to it again.
+    """
+    import json
+    try:
+        data = json.loads(str(getattr(cfg.ai, "provider_models", "") or "") or "{}")
+    except (TypeError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    out: dict = {}
+    for k, v in data.items():
+        if k in OPENAI_PROVIDERS and isinstance(v, dict):
+            out[k] = {"text": str(v.get("text") or ""), "vision": str(v.get("vision") or "")}
+    return out
+
+
+def provider_model(cfg, provider: str) -> str:
+    """The text model a service uses (or would use if made active), for display. Empty when none is chosen yet."""
+    if provider in ("api", "anthropic"):
+        return api_model(cfg)
+    spec = OPENAI_PROVIDERS.get(provider)
+    if not spec:
+        return ""
+    setting = backend_setting(cfg)
+    if setting == provider or (setting == "auto" and active_backend(cfg) == provider):
+        return openai_models(cfg, provider)[0]
+    return provider_models(cfg).get(provider, {}).get("text") or str(spec.get("default_model") or "")
+
+
+def plan_switch(cfg, provider: str, model: str | None = None, vision_model: str | None = None) -> dict:
+    """The settings patch that makes `provider` the active service, or SwitchError saying what is missing.
+
+    Writes the backend and the matching model in one patch, and parks the model of the service being left, so a
+    model name from one company is never sent to another.
+    """
+    import json
+    backend = "api" if provider == "anthropic" else provider
+    if backend not in ("api", "cli", *OPENAI_PROVIDERS.keys()):
+        raise SwitchError("That AI service is not supported.")
+    if backend == "api":
+        if not _provider_has_keys("anthropic", api_key(), "ANTHROPIC_API_KEY"):
+            raise SwitchError("Add an Anthropic key first.")
+    elif backend == "cli":
+        if not cli_found(cfg):
+            raise SwitchError("Claude Code was not found on this computer.")
+    else:
+        spec = OPENAI_PROVIDERS[backend]
+        if not provider_base_url(backend, cfg):
+            raise SwitchError(f"{spec['label']} needs a web address first.")
+        if spec.get("key_required") and not _provider_has_keys(backend, provider_key(backend), spec.get("env", "")):
+            raise SwitchError(f"Add a {spec['label']} key first.")
+
+    memory = provider_models(cfg)
+    left = active_backend(cfg)
+    ai_patch: dict = {"backend": backend}
+    if backend in OPENAI_PROVIDERS:
+        if left in OPENAI_PROVIDERS and left != backend:
+            cur_t = str(getattr(cfg.ai, "openai_model", "") or "")
+            cur_v = str(getattr(cfg.ai, "openai_vision_model", "") or "")
+            if cur_t or cur_v:
+                memory[left] = {"text": cur_t, "vision": cur_v}
+        if model is not None:
+            text, vis = str(model).strip(), str(vision_model or "").strip()
+        elif left == backend:
+            text = str(getattr(cfg.ai, "openai_model", "") or "")
+            vis = str(getattr(cfg.ai, "openai_vision_model", "") or "")
+        else:
+            text, vis = memory.get(backend, {}).get("text", ""), memory.get(backend, {}).get("vision", "")
+        if not (text or str(OPENAI_PROVIDERS[backend].get("default_model") or "")):
+            raise NeedsModel(f"Pick a model for {OPENAI_PROVIDERS[backend]['label']} first.")
+        memory[backend] = {"text": text, "vision": vis}
+        ai_patch.update(openai_model=text, openai_vision_model=vis)
+    elif left in OPENAI_PROVIDERS:
+        cur_t = str(getattr(cfg.ai, "openai_model", "") or "")
+        cur_v = str(getattr(cfg.ai, "openai_vision_model", "") or "")
+        if cur_t or cur_v:
+            memory[left] = {"text": cur_t, "vision": cur_v}
+    ai_patch["provider_models"] = json.dumps(memory, separators=(",", ":"))
+    return {"ai": ai_patch}
 
 
 FACECAM_PROMPT = ('This is a frame from a live stream. Find the streamer\'s webcam / facecam overlay (the box showing the '

@@ -181,8 +181,11 @@ def post_key_pool(h, provider: str, action: str, payload: dict):
             index = payload.get("index")
             if isinstance(index, bool) or not isinstance(index, int):
                 return h._err(400, "key index must be a whole number")
-            count = api_pool.remove_key(info["id"], index)
-            h._json({"ok": True, "pool_count": count, "message": "Key removed from the pool."})
+            fp = payload.get("fp")
+            if fp is not None and not isinstance(fp, str):
+                return h._err(400, "key fingerprint must be text")
+            count = api_pool.remove_key(info["id"], index, expect_fp=fp)
+            h._json({"ok": True, "pool_count": count, "message": "Key removed."})
             return
         if action == "move":
             index = payload.get("index")
@@ -221,17 +224,176 @@ def post_ai_models(h, payload: dict):
     h._json({"ok": True, "provider": provider, "models": models})
 
 
+def plain_ai_error(label: str, message: str) -> str:
+    """Turn a provider failure into one plain sentence that says what to do next."""
+    m = (message or "").lower()
+    if any(t in m for t in ("rejected the api key", "http 401", "http 403", "authentication", "invalid api key",
+                            "incorrect api key", "permission denied", "unauthorized")):
+        return f"{label} did not accept the key. Remove it and add a new one."
+    if any(t in m for t in ("rate limit", "http 429", "quota", "spending limit", "limit reached")):
+        return f"{label} says the limit was reached. Wait a little, or add another key for it."
+    if "no model selected" in m or "pick a model" in m:
+        return f"{label} needs a model. Choose one in Active AI."
+    if "base url" in m or "web address" in m:
+        return f"{label} needs a web address. Add it in Active AI."
+    if "no " in m and ("api key" in m or " key" in m) and "add one" in m:
+        return f"{label} has no key yet. Add one in API Keys."
+    if any(t in m for t in ("could not reach", "timed out", "timeout", "connection", "name or service", "refused",
+                            "unreachable")):
+        return f"Could not reach {label}. Check your internet connection, or that it is running."
+    if "http 5" in m or "temporarily unavailable" in m:
+        return f"{label} is having problems right now. Try again in a minute."
+    if "not connected" in m or "not found" in m:
+        return f"{label} is not set up yet."
+    return f"{label} did not answer. Try again, or check the key."
+
+
 def post_ai_test(h):
-    """POST /api/ai/test: one tiny real call with the active backend ("Test AI" button). Errors are scrubbed."""
+    """POST /api/ai/test: one tiny real call with the ACTIVE service only (the "Test AI" button).
+
+    The result names the service, model and key ending that actually answered; it never falls over to another
+    service. Errors are scrubbed and translated into plain words.
+    """
     from . import ai
     cfg = h.cfg
     secrets.prime([ai.KEY_SECRET, *(s["secret"] for s in ai.OPENAI_PROVIDERS.values())])
+    act = ai.active_backend(cfg)
+    label = "The AI" if act == "none" else _display_name(cfg, "anthropic" if act == "api" else act)
     try:
         res = ai.check_connection(cfg)
     except Exception as e:  # noqa: BLE001
-        msg = secrets.scrub(str(e) or e.__class__.__name__)[:400]
-        return h._json({"ok": False, "error": msg, "backend": ai.active_backend(cfg)}, 502)
-    h._json({"ok": True, "backend": res["backend"], "model": res["model"]})
+        detail = secrets.scrub(str(e) or e.__class__.__name__)[:400]
+        return h._json({"ok": False, "error": plain_ai_error(label, detail), "detail": detail,
+                        "backend": act, "label": label}, 502)
+    h._json({"ok": True, "backend": res["backend"], "label": label, "model": res["model"],
+             "key_tail": res.get("key_tail", ""), "message": f"{label} is working."})
+
+
+# ------------------------------------------------------------------ API Keys screen
+KEY_SERVICES = ("anthropic", "groq", "gemini", "opencode", "ollama", "custom")
+SERVICE_NAMES = {"anthropic": "Anthropic (Claude)", "groq": "Groq", "gemini": "Google Gemini",
+                 "opencode": "OpenCode Go", "ollama": "Ollama (on this computer)", "custom": "Custom service"}
+OPENAI_URL = "https://api.openai.com/v1"
+# One line per service: where the key comes from and what it looks like. No jargon.
+KEY_HELP = {
+    "anthropic": {"where": "Copy it from console.anthropic.com, under API keys.", "ph": "sk-ant-..."},
+    "groq": {"where": "Copy it from console.groq.com, under API Keys. It has a free plan.", "ph": "gsk_..."},
+    "gemini": {"where": "Copy it from aistudio.google.com, under Get API key. It has a free plan.", "ph": "AIza..."},
+    "opencode": {"where": "Copy it from opencode.ai if you have one. It is optional for the free models.", "ph": "Key (optional)"},
+    "ollama": {"where": "Usually no key is needed. Ollama runs on your own computer.", "ph": "Key (usually blank)"},
+    "custom": {"where": "Paste the key and the web address from the service you use.", "ph": "Key"},
+}
+
+
+def _display_name(cfg, service: str) -> str:
+    """Name people see for a service; a Custom service pointing at OpenAI is shown as OpenAI."""
+    from . import ai
+    if service == "cli":
+        return "Claude Code"
+    if service == "auto":
+        return "Choose automatically"
+    service = "anthropic" if service == "api" else service
+    if service == "custom" and "api.openai.com" in ai.provider_base_url("custom", cfg):
+        return "OpenAI"
+    return SERVICE_NAMES.get(service) or ai.service_label(service)
+
+
+def _key_entries(info: dict) -> list[dict]:
+    """Every key a service can use, from all three places, as masked rows. Never contains key material."""
+    from . import ai, api_pool
+    saved = api_pool.stored_keys(info["id"])
+    effective = api_pool.keys_for(info["id"], info["legacy_key"], info["env"])
+    single = ai.stored_api_key(info["secret"])
+    rows: list[dict] = []
+    for i, key in enumerate(saved):
+        fp = api_pool.fingerprint(key)
+        rows.append({"id": f"pool:{fp}", "source": "pool", "index": i, "fp": fp, "tail": api_pool.tail(key),
+                     "removable": True})
+    for key in effective:
+        if key in saved:
+            continue
+        fp = api_pool.fingerprint(key)
+        if single and key == single:
+            rows.append({"id": f"single:{fp}", "source": "single", "route": info["shape_name"],
+                         "tail": api_pool.tail(key), "removable": True})
+        else:
+            rows.append({"id": f"env:{fp}", "source": "env", "tail": api_pool.tail(key), "removable": False})
+    return rows
+
+
+def get_ai_keys(h):
+    """GET /api/ai/keys: the API Keys screen in one response. Masked keys only."""
+    from . import ai
+    cfg = h.cfg
+    secrets.prime([ai.KEY_SECRET, *(s["secret"] for s in ai.OPENAI_PROVIDERS.values()),
+                   *(f"api_pool:{p}" for p in KEY_SERVICES)])
+    active = ai.active_backend(cfg)
+    setting = ai.backend_setting(cfg)
+    services = []
+    try:
+        for pid in KEY_SERVICES:
+            info = _api_pool_provider(pid)
+            rows = _key_entries(info)
+            backend = "api" if pid == "anthropic" else pid
+            is_active = active == backend
+            if not rows and not is_active:
+                continue
+            can_switch, reason, needs_model = True, "", False
+            try:
+                ai.plan_switch(cfg, pid)
+            except ai.NeedsModel:
+                needs_model = True
+            except ai.SwitchError as e:
+                can_switch, reason = False, str(e)
+            spec = ai.OPENAI_PROVIDERS.get(pid) or {}
+            services.append({
+                "id": pid, "backend": backend, "name": _display_name(cfg, pid), "active": is_active,
+                "keys": rows, "key_required": bool(spec.get("key_required", True)),
+                "model": ai.provider_model(cfg, pid), "needs_model": needs_model,
+                "can_switch": can_switch, "reason": reason,
+                "url": ai.provider_base_url(pid, cfg) if pid in ("ollama", "custom") else "",
+            })
+    except Exception as e:  # noqa: BLE001
+        return h._json({"ok": False, "error": secrets.scrub(str(e) or e.__class__.__name__)[:250]}, 500)
+    catalog = [{"id": pid, "provider": pid, "name": SERVICE_NAMES[pid], **KEY_HELP[pid],
+                "needs_url": pid in ("ollama", "custom"),
+                "default_url": ai.OPENAI_PROVIDERS[pid]["base_url"] if pid == "ollama" else "",
+                "key_required": bool((ai.OPENAI_PROVIDERS.get(pid) or {}).get("key_required", True))}
+               for pid in KEY_SERVICES]
+    catalog.insert(len(catalog) - 1, {"id": "openai", "provider": "custom", "name": "OpenAI (ChatGPT)",
+                                      "where": "Copy it from platform.openai.com, under API keys.", "ph": "sk-...",
+                                      "needs_url": False, "default_url": OPENAI_URL, "fixed_url": OPENAI_URL,
+                                      "key_required": True})
+    h._json({"ok": True, "services": services, "catalog": catalog, "active": active,
+             "active_name": _display_name(cfg, active) if active != "none" else "",
+             "via_auto": setting == "auto", "failover": bool(getattr(cfg.ai, "allow_provider_fallback", False))})
+
+
+def post_ai_switch(h, payload: dict):
+    """POST /api/ai/switch: make one service the active one. Same settings as the Active AI form, written together
+    with the matching model, so there is no second source of truth."""
+    from . import ai
+    cfg = h.cfg
+    provider = str(payload.get("provider") or "").strip().lower()
+    secrets.prime([ai.KEY_SECRET, *(s["secret"] for s in ai.OPENAI_PROVIDERS.values()),
+                   *(f"api_pool:{p}" for p in KEY_SERVICES)])
+    model, vision = payload.get("model"), payload.get("vision_model")
+    if model is not None and not isinstance(model, str) or vision is not None and not isinstance(vision, str):
+        return h._err(400, "model must be text")
+    try:
+        patch = ai.plan_switch(cfg, provider, model if model and model.strip() else None, vision)
+    except ai.NeedsModel as e:
+        return h._json({"ok": True, "switched": False, "needs_model": True, "provider": provider, "message": str(e)})
+    except ai.SwitchError as e:
+        return h._err(400, str(e))
+    try:
+        C.update_settings(patch, cfg.path)
+    except ValueError as e:
+        return h._err(400, str(e))
+    h.server.stamp = None   # make this server re-read the settings on the next request
+    name = _display_name(cfg, provider)
+    h._json({"ok": True, "switched": True, "backend": patch["ai"]["backend"],
+             "message": f"Now using {name}. Press Test to check that it works."})
 
 
 def get_setup(h):

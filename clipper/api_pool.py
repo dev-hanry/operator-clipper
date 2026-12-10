@@ -6,6 +6,7 @@ and environment variables remain supported.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import threading
@@ -78,8 +79,22 @@ def add_key(provider: str, key: str) -> int:
         return len(current)
 
 
-def remove_key(provider: str, index: int) -> int:
-    """Remove a key by its zero-based position in the stored pool."""
+def fingerprint(key: str) -> str:
+    """Short one-way id of a key, used to be sure a Remove click targets the key the person saw."""
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()[:10]
+
+
+def tail(key: str | None) -> str:
+    """Last four characters of a key for display; empty for short values so nothing meaningful leaks."""
+    return key[-4:] if key and len(key) >= 8 else ""
+
+
+def remove_key(provider: str, index: int, expect_fp: str | None = None) -> int:
+    """Remove a key by its zero-based position in the stored pool.
+
+    When expect_fp is given the key at that position must match it; otherwise the list changed
+    since the person looked at it (another tab, another edit) and nothing is removed.
+    """
     _check_provider(provider)
     if isinstance(index, bool) or not isinstance(index, int):
         raise ValueError("key index must be a whole number")
@@ -87,6 +102,8 @@ def remove_key(provider: str, index: int) -> int:
         current = stored_keys(provider)
         if index < 0 or index >= len(current):
             raise IndexError("API key index does not exist")
+        if expect_fp is not None and fingerprint(current[index]) != expect_fp:
+            raise ValueError("The key list changed. Refresh the page and try again.")
         current.pop(index)
         if current:
             secrets.set(_SECRET_PREFIX + provider, json.dumps(current))
@@ -146,19 +163,30 @@ def retryable_error(error: BaseException) -> bool:
 
 
 def call_with_rotation(provider: str, keys: list[str], call: Callable[[str | None], T],
-                       should_retry: Callable[[BaseException], bool] = retryable_error) -> T:
-    """Try each available key at most once; preserve the last provider error."""
+                       should_retry: Callable[[BaseException], bool] = retryable_error,
+                       *, on_success: Callable[[str | None], None] | None = None) -> T:
+    """Try each available key at most once; preserve the last provider error.
+
+    on_success, when given, receives the key that produced the answer (used by Test AI to say which one).
+    """
     if not keys:
-        return call(None)
+        result = call(None)
+        if on_success:
+            on_success(None)
+        return result
     start = _start(provider, len(keys))
     ordered = keys[start:] + keys[:start]
     last: BaseException | None = None
     for index, key in enumerate(ordered):
         try:
-            return call(key)
+            result = call(key)
         except Exception as error:
             last = error
             if index == len(ordered) - 1 or not should_retry(error):
                 raise
+            continue
+        if on_success:   # outside the try: a reporting hiccup must never count as a failed key
+            on_success(key)
+        return result
     assert last is not None
     raise last
