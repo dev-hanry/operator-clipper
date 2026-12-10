@@ -719,6 +719,17 @@ def _strip_think(text: str) -> str:
     return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
 
 
+def _unsupported_temperature_error(error: Exception) -> bool:
+    """Return True only for explicit provider errors that reject temperature."""
+    message = str(error).lower()
+    return ("temperature" in message and any(
+        marker in message for marker in (
+            "unsupported", "not support", "does not support", "unknown parameter",
+            "unrecognized parameter", "extra parameter",
+        )
+    ))
+
+
 def _run_openai(cfg, provider: str, prompt: str, image: Path | None = None, raw: bool = False,
                 *, use_provider_default: bool = False, trace: dict | None = None):
     """Call an OpenAI-compatible provider with automatic rotation across its key pool."""
@@ -754,8 +765,19 @@ def _run_openai(cfg, provider: str, prompt: str, image: Path | None = None, raw:
         else:
             content = prompt
         body = {"model": mdl, "messages": [{"role": "user", "content": content}], "temperature": 0.3}
-        return _http_json(f"{url}/chat/completions", method="POST", body=body, key=active_key,
-                          timeout=float(cfg.ai.timeout_seconds))
+        try:
+            return _http_json(f"{url}/chat/completions", method="POST", body=body, key=active_key,
+                              timeout=float(cfg.ai.timeout_seconds))
+        except RuntimeError as error:
+            # Some models/endpoints reject custom temperature values. Retry this
+            # exact request once without temperature; do not hide other 400 errors.
+            if "temperature" not in body or not _unsupported_temperature_error(error):
+                raise
+            retry_body = dict(body)
+            retry_body.pop("temperature")
+            log.info("%s model %s rejected temperature; retrying without it", provider, mdl)
+            return _http_json(f"{url}/chat/completions", method="POST", body=retry_body, key=active_key,
+                              timeout=float(cfg.ai.timeout_seconds))
 
     try:
         resp = api_pool.call_with_rotation(provider, keys,
