@@ -327,6 +327,8 @@ class Handler(BaseHTTPRequestHandler):
                 return review_accounts.get_accounts(self)
             if path == "/api/ai":
                 return review_accounts.get_ai(self)
+            if path == "/api/ai/keys":
+                return review_accounts.get_ai_keys(self)
             m = re.fullmatch(r"/api/ai/key-pool/([a-z0-9_-]+)", path)
             if m:
                 return review_accounts.get_key_pool(self, m.group(1))
@@ -534,6 +536,8 @@ class Handler(BaseHTTPRequestHandler):
                 return review_accounts.post_ai_test(self)
             if route == "/api/ai/models":
                 return review_accounts.post_ai_models(self, payload)
+            if route == "/api/ai/switch":
+                return review_accounts.post_ai_switch(self, payload)
             if route == "/api/google/client-secret":
                 return review_accounts.post_client_secret(self, payload)
             if route == "/api/meta/connect":

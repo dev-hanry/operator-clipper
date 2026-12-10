@@ -120,22 +120,29 @@ def test_pool_only_provider_is_selected_in_auto_mode_and_reported_ready(cfg):
     assert status["providers"]["groq"]["pool_key_count"] == 1
 
 
-def test_ai_settings_include_api_key_pool_manager():
+def test_ai_settings_are_split_into_active_ai_and_api_keys_screens():
     from clipper import panel
 
-    for needle in (
-        'id="ai-key-pool"', 'id="ai-pool-provider"', 'id="ai-pool-key"',
-        'id="ai-pool-form"', 'id="ai-pool-list"', 'data-pool-action="up"',
-        'id="ai-provider-fallback"',
-    ):
-        assert needle in panel.HTML or needle in panel.JS
+    # Active AI: choose the service, pick the model, save, test. No key entry in here any more.
+    for needle in ('id="s-ai"', 'id="ai-backend"', 'id="ai-state"', 'id="ai-test"', 'data-save="aiconn"'):
+        assert needle in panel.HTML
+    # API Keys: add, list, switch, remove, and the one place for the backup (failover) setting.
+    for needle in ('id="s-keys"', 'id="km-add"', 'id="km-form"', 'id="km-list"', 'id="km-failover"', 'id="km-pick"'):
+        assert needle in panel.HTML
+    for needle in ('data-km="switch"', 'data-km="remove"', "/api/ai/switch", "/api/ai/keys"):
+        assert needle in panel.JS
+    # The three mixed-up key forms and the second provider picker are gone from the active section.
+    for gone in ('id="ai-pool-provider"', 'id="ai-pool-key"', 'id="ai-key"', 'id="ai-oai-key"', 'id="ai-provider-fallback"'):
+        assert gone not in panel.HTML
 
 
 def test_ai_test_route_ok_and_scrubbed_error(api, cfg, monkeypatch):
     secrets.set(ai.KEY_SECRET, KEY)
     monkeypatch.setattr(ai, "check_connection", lambda c: {"ok": True, "backend": "api", "model": "claude-opus-5-5", "reply": "pong"})
     st, body = api.post("/api/ai/test")
-    assert st == 200 and json.loads(body) == {"ok": True, "backend": "api", "model": "claude-opus-5-5"}
+    d = json.loads(body)
+    assert st == 200 and d["ok"] is True and d["backend"] == "api" and d["model"] == "claude-opus-5-5"
+    assert d["label"] == "Anthropic (Claude)" and d["message"] == "Anthropic (Claude) is working."
 
     def boom(c):
         raise RuntimeError(f"upstream said no for {KEY}")
@@ -154,3 +161,30 @@ def test_settings_route_saves_backend_and_model(api):
     assert d["settings"]["ai"]["backend"] == "api" and d["settings"]["ai"]["api_model"] == "claude-sonnet-5-5"
     assert d["settings"]["ai"]["allow_provider_fallback"] is True
     assert api.post("/api/settings", {"ai": {"backend": "gpt"}})[0] == 400
+
+
+def test_openai_model_discovery_uses_key_from_api_key_pool(api, cfg, monkeypatch):
+    from clipper import api_pool
+
+    openai_key = "sk-proj-" + "A" * 40
+    api_pool.add_key("custom", openai_key)
+    cfg.ai.custom_url = "https://api.openai.com/v1"
+    captured = {}
+
+    def fake_http_json(url, *, method="GET", body=None, key=None, timeout=30.0):
+        captured.update(url=url, method=method, key=key)
+        return {"data": [{"id": "gpt-4o-mini"}, {"id": "gpt-4.1"}]}
+
+    monkeypatch.setattr(ai, "_http_json", fake_http_json)
+    status, body = api.post("/api/ai/models", {"provider": "custom"})
+
+    result = json.loads(body)
+    assert status == 200 and result["ok"] is True
+    assert [model["id"] for model in result["models"]] == ["gpt-4.1", "gpt-4o-mini"]
+    assert captured == {
+        "url": "https://api.openai.com/v1/models",
+        "method": "GET",
+        "key": openai_key,
+    }
+    assert openai_key not in body
+

@@ -28,7 +28,11 @@ def test_page_has_the_card_hooks_and_theme_tokens():
 
 def test_settings_panel_has_the_ai_block():
     from clipper import panel
-    for needle in ('id="ai-backend"', "Auto", "Claude Code", "API key", 'id="ai-key"', 'type="password"', "Opus 5.5 (recommended)",
-                   "Sonnet 5.5", "Haiku 5.5", 'id="ai-test"', "billed by Anthropic to your key"):
+    # Active AI screen: pick the service and model, save, test.
+    for needle in ('id="ai-backend"', "Choose automatically", "Claude Code", 'id="ai-test"', "Opus 5.5 (recommended)",
+                   "Sonnet 5.5", "Haiku 5.5"):
         assert needle in panel.HTML, needle
-    assert "/api/ai/test" in panel.JS and "/api/keys/anthropic" in panel.JS
+    # API Keys screen: the key is password-masked, write-only, and the cost promise is kept.
+    for needle in ('id="km-key"', 'type="password"', "API key", "billed by the service to your key", "never shown again"):
+        assert needle in panel.HTML, needle
+    assert "/api/ai/test" in panel.JS and "/api/keys/pool/" in panel.JS

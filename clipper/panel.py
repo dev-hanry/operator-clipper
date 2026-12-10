@@ -79,13 +79,28 @@ body.cp #cp{display:grid;grid-template-columns:220px minmax(0,1fr);gap:32px;alig
 .csave button,.cbtn{border:0;border-radius:8px;padding:8px 16px;font:inherit;font-weight:600;cursor:pointer;color:var(--acc-ink);background:var(--acc)}
 .cbtn.sec{background:var(--btn);color:var(--btn-ink)}.cbtn.dng{background:var(--bad-bg);color:var(--bad-ink)}.cbtn:disabled,.csave button:disabled{opacity:.5;cursor:default}
 .cmsg{font-size:13px}.cmsg.ok{color:var(--ok)}.cmsg.bad{color:var(--bad)}.cmsg.warn{color:var(--warn)}
-.pool-list{display:flex;flex-direction:column;gap:7px;margin-top:8px}
-.pool-item{display:flex;align-items:center;gap:10px;min-width:0;padding:9px 10px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--panel)}
-.pool-order{flex:none;min-width:26px;color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
-.pool-key{flex:1;min-width:0;font-size:13px;overflow-wrap:anywhere}
-.pool-actions{display:flex;gap:5px;flex:none}
-.pool-actions button{padding:6px 9px}
-@media(max-width:560px){.pool-item{align-items:flex-start;flex-wrap:wrap}.pool-actions{width:100%;padding-left:36px}.pool-actions button{flex:1}}
+.ai-now{border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:var(--radius-sm);background:var(--panel);padding:10px 12px;font-size:14px;font-weight:600}
+.ai-now.warn{border-left-color:var(--warn);background:var(--warn-bg);color:var(--warn-ink)}.ai-now.off{border-left-color:var(--line);color:var(--dim);font-weight:500}
+.km-bar{display:flex;gap:10px;flex-wrap:wrap}
+#cp [hidden]{display:none!important}
+.km-form{border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);padding:14px;display:flex;flex-direction:column;gap:12px}
+.km-form>h3,.km-pick>h3{margin:0;font-size:14px}
+.km-list{display:flex;flex-direction:column;gap:10px}
+.km-card{border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.km-card.on{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok) inset}
+.km-head{display:flex;align-items:center;gap:10px;min-width:0}
+.km-badge{flex:none;width:36px;height:36px;border-radius:10px;display:grid;place-items:center;color:#fff;font-weight:700;font-size:13px;letter-spacing:.2px}
+.km-title{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.km-title b{font-size:15px;overflow-wrap:anywhere}
+.km-chip{align-self:flex-start;border-radius:999px;padding:1px 9px;font-size:12px;background:var(--chip);color:var(--dim)}.km-chip.on{background:var(--ok-bg);color:var(--ok-ink)}
+.km-cur{font-size:13px;font-weight:650;color:var(--ok-ink);background:var(--ok-bg);border-radius:8px;padding:7px 12px;white-space:nowrap}
+.km-keys{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.km-keys li{display:flex;align-items:center;gap:10px;min-width:0;padding:8px 10px;border-radius:var(--radius-sm);background:var(--sunk);border:1px solid var(--line2)}
+.km-mask{flex:1;min-width:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;letter-spacing:.5px}
+.km-src{font-size:12px;color:var(--dim)}
+.km-keys .cbtn{padding:6px 11px}
+.km-empty{border:1px dashed var(--line);border-radius:var(--radius);padding:18px;text-align:center;display:flex;flex-direction:column;gap:4px;color:var(--dim)}.km-empty b{color:var(--txt)}
+.km-pick{border:1px solid var(--acc);border-radius:var(--radius);background:var(--panel);padding:14px;display:flex;flex-direction:column;gap:10px}
+@media(max-width:560px){.km-head{flex-wrap:wrap}.km-head .km-act{width:100%}.km-head .km-act .cbtn,.km-cur{display:block;width:100%;text-align:center}.km-keys li{flex-wrap:wrap}.km-mask{flex-basis:100%}}
 .badge{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;background:var(--chip);color:var(--txt)}
 .badge.ok{background:var(--ok-bg);color:var(--ok-ink)}.badge.bad{background:var(--bad-bg);color:var(--bad-ink)}.badge.warn{background:var(--warn-bg);color:var(--warn-ink)}
 .plat{display:inline-block;min-width:34px;text-align:center;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700;color:#fff;background:var(--muted-fill)}
@@ -168,7 +183,8 @@ HTML = r"""
 <a href="#settings/look" data-sec="look"><b>Look</b><small>Layouts, captions and clip length</small></a>
 <a href="#settings/watermark" data-sec="watermark"><b>Watermark</b><small>Your name on posted clips</small></a>
 <a href="#settings/sound" data-sec="sound"><b>Sound and edits</b><small>Loudness, music and experiments</small></a>
-<a href="#settings/ai" data-sec="ai"><b>AI</b><small>Clip picking and the playbook</small></a>
+<a href="#settings/ai" data-sec="ai"><b>Active AI</b><small>Which AI is used and how clips are picked</small></a>
+<a href="#settings/keys" data-sec="keys"><b>API Keys</b><small>Your saved keys and which one is in use</small></a>
 <a href="#settings/niches" data-sec="niches"><b>Niches</b><small>What each kind of clipping knows</small></a>
 <a href="#settings/trends" data-sec="trends"><b>Trends</b><small>What is winning right now</small></a>
 </nav>
@@ -294,78 +310,41 @@ HTML = r"""
  <div class="csave"><button data-save="sound">Save</button><span class="cmsg" id="m-sound"></span></div>
 </div></section>
 
-<section class="csec" id="s-ai" data-sec="ai" aria-labelledby="h-ai"><header class="cs-h"><h2 id="h-ai">AI</h2><p class="cs-d">Clip picking, free/OpenAI-compatible providers, and No-AI mode</p></header><div class="cbody">
+<section class="csec" id="s-ai" data-sec="ai" aria-labelledby="h-ai"><header class="cs-h"><h2 id="h-ai">Active AI</h2><p class="cs-d">Which AI service is used, how clips are picked, and No-AI mode</p></header><div class="cbody">
  <div class="sub"><h3>Mode</h3>
   <div class="fld"><label class="chk"><input type="checkbox" id="ai-noai"> <strong>No-AI Mode</strong> — disable all AI calls and use local senses, Whisper captions, MediaPipe facecam, and heuristic clip picking (clips are held for review)</label></div>
   <div class="csave"><button data-save="aimode">Save</button><span class="cmsg" id="m-aimode"></span></div>
  </div>
- <div class="sub" id="ai-conn"><h3>Connect the AI</h3>
-  <div class="help" id="ai-state">Checking...</div>
-  <div class="fld"><span class="lab" id="ai-be-l">AI Provider</span>
-   <div class="seg" role="radiogroup" aria-labelledby="ai-be-l" id="ai-backend" style="flex-wrap:wrap">
-    <button type="button" role="radio" data-v="auto">Auto</button>
-    <button type="button" role="radio" data-v="cli">Claude Code</button>
-    <button type="button" role="radio" data-v="api">Anthropic API</button>
-    <button type="button" role="radio" data-v="groq">Groq (Free)</button>
-    <button type="button" role="radio" data-v="gemini">Gemini AI Studio</button>
-    <button type="button" role="radio" data-v="ollama">Ollama (Local)</button>
-    <button type="button" role="radio" data-v="opencode">OpenCode Go (Free)</button>
-    <button type="button" role="radio" data-v="custom">Custom API</button>
-   </div>
-   <div class="help" id="ai-be-help">Auto prefers Anthropic, then configured OpenAI-compatible providers, then Claude Code. Cross-provider failover is a separate opt-in.</div></div>
+ <div class="sub" id="ai-conn"><h3>Active AI</h3>
+  <div class="ai-now" id="ai-state" aria-live="polite">Checking...</div>
+  <div class="fld"><label for="ai-backend">AI service to use</label>
+   <select id="ai-backend">
+    <option value="auto">Choose automatically</option>
+    <option value="api">Anthropic (Claude)</option>
+    <option value="groq">Groq</option>
+    <option value="gemini">Google Gemini</option>
+    <option value="opencode">OpenCode Go</option>
+    <option value="ollama">Ollama (on this computer)</option>
+    <option value="custom">Custom service</option>
+    <option value="cli">Claude Code (on this computer)</option>
+   </select>
+   <div class="help" id="ai-be-help"></div></div>
   <div id="ai-anth-box">
-   <div class="fld"><label for="ai-key">Anthropic API key</label>
-    <form id="ai-kform" class="csave" autocomplete="off"><input type="password" id="ai-key" class="cp-in" style="flex:1;min-width:220px" placeholder="Paste key (sk-ant-...)" autocomplete="new-password" autocapitalize="off" spellcheck="false" data-lpignore="true"><button type="submit" class="cbtn" id="ai-kbtn">Save</button><button type="button" class="cbtn dng" id="ai-krm" hidden>Remove</button></form>
-    <div class="cmsg" id="ai-kmsg"></div>
-    <div class="help">Write-only: the key goes into your Keychain (or the restricted secrets folder) and is never shown again. Get one at console.anthropic.com. API usage is billed by Anthropic to your key.</div></div>
-   <div class="fld"><label for="ai-model">Model for the API key</label><select id="ai-model"><option value="claude-opus-5-5">Opus 5.5 (recommended)</option><option value="claude-sonnet-5-5">Sonnet 5.5</option><option value="claude-haiku-5-5">Haiku 5.5</option></select></div>
+   <div class="fld"><label for="ai-model">Anthropic model</label><select id="ai-model"><option value="claude-opus-5-5">Opus 5.5 (recommended)</option><option value="claude-sonnet-5-5">Sonnet 5.5</option><option value="claude-haiku-5-5">Haiku 5.5</option></select></div>
   </div>
   <div id="ai-oai-box" hidden>
-   <div class="fld" id="ai-oai-url-row"><label for="ai-oai-url">Base URL (OpenAI-compatible)</label><input type="text" id="ai-oai-url" class="cp-in" placeholder="https://api.example.com/v1" spellcheck="false"><div class="help" id="ai-oai-url-help"></div></div>
-   <div class="fld"><label for="ai-oai-key" id="ai-oai-klab">API key</label>
-    <form id="ai-oai-kform" class="csave" autocomplete="off"><input type="password" id="ai-oai-key" class="cp-in" style="flex:1;min-width:220px" placeholder="Paste API key" autocomplete="new-password" autocapitalize="off" spellcheck="false" data-lpignore="true"><button type="submit" class="cbtn" id="ai-oai-kbtn">Save</button><button type="button" class="cbtn dng" id="ai-oai-krm" hidden>Remove</button></form>
-    <div class="cmsg" id="ai-oai-kmsg"></div>
-    <div class="help" id="ai-oai-khelp">Write-only: stored in your OS keychain / restricted secrets folder.</div></div>
-   <div class="csave"><button type="button" class="cbtn sec" id="ai-discover">Discover Models</button><span class="cmsg" id="ai-dmsg"></span></div>
-   <div class="cgrid">
-    <div class="fld"><label for="ai-oai-model">Text &amp; Clip Picking Model (non-vision suggested)</label><select id="ai-oai-model"></select><div class="help">Used for clip judging, titles, hooks, and trends.</div></div>
-    <div class="fld"><label for="ai-oai-vis">Vision Model (frames &amp; facecam)</label><select id="ai-oai-vis"></select><div class="help">Used when inspecting video frames. If none, frames are skipped and local MediaPipe finds the facecam.</div></div>
-   </div>
-   <div class="fld"><label class="chk"><input type="checkbox" id="ai-frames"> Send video frames (vision) to the AI</label></div>
-  </div>
-   <div class="fld" style="margin:12px 0">
-    <label class="chk"><input type="checkbox" id="ai-provider-fallback"> Allow cross-provider failover</label>
-    <div class="help">Off by default. When enabled, a failed request may be sent to another configured AI provider. That provider receives the prompt and any attached frames, and may charge separately. Same-provider key rotation works either way.</div>
-   </div>
-   <div class="sub" id="ai-key-pool">
-    <h3>API key pool</h3>
-    <div class="help">Add more than one key for a provider. Operator Clipper rotates through saved keys when a request fails or when the next request starts. Keys are stored locally; they are never shown again.</div>
-    <div class="help">Privacy and cost: a request is sent to another provider only when “Allow cross-provider failover” is enabled. The backup provider receives the prompt and any attached frames and may charge separately.</div>
+   <div class="fld" id="ai-oai-url-row"><label for="ai-oai-url">Web address of the service</label><input type="text" id="ai-oai-url" class="cp-in" placeholder="https://api.example.com/v1" spellcheck="false"><div class="help" id="ai-oai-url-help"></div></div>
+   <details id="ai-model-adv"><summary><strong id="ai-model-sum">Model</strong> <span class="help">(change)</span></summary>
+    <div class="csave" style="margin:10px 0"><button type="button" class="cbtn sec" id="ai-discover">Find models</button><span class="cmsg" id="ai-dmsg"></span></div>
     <div class="cgrid">
-     <div class="fld"><label for="ai-pool-provider">Provider to manage</label>
-      <select id="ai-pool-provider" class="cp-in">
-       <option value="anthropic">Anthropic</option>
-       <option value="groq">Groq</option>
-       <option value="gemini">Gemini AI Studio</option>
-       <option value="ollama">Ollama</option>
-       <option value="opencode">OpenCode Go</option>
-       <option value="custom">Custom OpenAI-compatible</option>
-      </select>
-     </div>
-     <div class="fld"><label for="ai-pool-key">Add another API key</label>
-      <form id="ai-pool-form" class="csave" autocomplete="off">
-       <input type="password" id="ai-pool-key" class="cp-in" style="flex:1;min-width:180px" placeholder="Paste API key" autocomplete="new-password" autocapitalize="off" spellcheck="false" data-lpignore="true">
-       <button type="submit" class="cbtn" id="ai-pool-add">Add key</button>
-      </form>
-     </div>
+     <div class="fld"><label for="ai-oai-model">Model for picking clips</label><select id="ai-oai-model"></select></div>
+     <div class="fld"><label for="ai-oai-vis">Model for looking at pictures (optional)</label><select id="ai-oai-vis"></select></div>
     </div>
-    <div class="help" id="ai-pool-summary">Loading saved keys...</div>
-    <div class="pool-list" id="ai-pool-list" aria-live="polite"><div class="help">Loading saved keys...</div></div>
-    <div class="help">Move keys to change their saved order. The pool rotates its starting key across requests. Existing single-key settings and environment keys are also used, but are managed outside this list.</div>
-    <div class="cmsg" id="ai-pool-msg" role="status" aria-live="polite"></div>
-   </div>
-  <div class="csave"><button data-save="aiconn">Save</button><button type="button" class="cbtn sec" id="ai-test">Test AI</button><span class="cmsg" id="m-aiconn"></span><span class="cmsg" id="ai-tmsg"></span></div>
-  <div class="help">Test AI makes one tiny call with whatever provider and model is selected above.</div>
+    <div class="fld" style="margin-top:10px"><label class="chk"><input type="checkbox" id="ai-frames"> Let the AI look at video frames (needs a model that can see pictures)</label></div>
+   </details>
+  </div>
+  <div class="csave"><button data-save="aiconn">Save</button><button type="button" class="cbtn sec" id="ai-test">Test AI</button><span class="cmsg" id="m-aiconn"></span><span class="cmsg" id="ai-tmsg" role="status" aria-live="polite"></span></div>
+  <div class="help">Test AI checks only the service shown above, after you press Save. Your keys are in API Keys.</div>
  </div>
  <div class="sub" id="ai-pick-sub"><h3>Picking clips</h3><div class="cgrid">
   <div class="fld"><span class="lab">Launch mode</span><label class="chk"><input type="checkbox" id="i-launch"> First looks of a new game count as postable</label></div>
@@ -377,6 +356,33 @@ HTML = r"""
  <div class="csave"><button id="pb-save">Save playbook</button><span class="cmsg" id="pb-msg"></span><span class="pbk" id="pb-info"></span></div></div>
 </div></section>
 
+<section class="csec" id="s-keys" data-sec="keys" aria-labelledby="h-keys"><header class="cs-h"><h2 id="h-keys">API Keys</h2><p class="cs-d">Your saved keys, and which AI service is in use</p></header><div class="cbody">
+ <div class="ai-now" id="km-now" aria-live="polite">Loading...</div>
+ <div class="km-bar"><button type="button" class="cbtn" id="km-add">+ Add API key</button></div>
+ <form id="km-form" class="km-form" hidden autocomplete="off">
+  <h3>Add an API key</h3>
+  <div class="fld"><label for="km-svc">Which service is it for?</label><select id="km-svc"></select></div>
+  <div class="fld" id="km-url-row" hidden><label for="km-url">Web address of the service</label><input type="text" id="km-url" class="cp-in" spellcheck="false"><div class="help" id="km-url-help"></div></div>
+  <div class="fld"><label for="km-key" id="km-key-l">API key</label><input type="password" id="km-key" class="cp-in" autocomplete="new-password" autocapitalize="off" spellcheck="false" data-lpignore="true"><div class="help" id="km-where"></div></div>
+  <div class="csave"><button type="submit" class="cbtn" id="km-save">Save key</button><button type="button" class="cbtn sec" id="km-cancel">Cancel</button><span class="cmsg" id="km-fmsg" role="status" aria-live="polite"></span></div>
+  <div class="help">Your key goes into your Keychain (or the restricted secrets folder) and is never shown again, only its last four characters. Usage is billed by the service to your key.</div>
+ </form>
+ <div class="km-pick" id="km-pick" hidden>
+  <h3 id="km-pick-h">Choose a model</h3>
+  <div class="help">This service has no recommended model yet. Press “Find models” and choose one, or type its name.</div>
+  <div class="csave"><button type="button" class="cbtn sec" id="km-find">Find models</button><span class="cmsg" id="km-pmsg" role="status"></span></div>
+  <div class="fld"><select id="km-pick-sel"><option value="">Press “Find models” first</option></select></div>
+  <div class="fld"><input type="text" id="km-pick-txt" class="cp-in" placeholder="or type the model name" spellcheck="false"></div>
+  <div class="csave"><button type="button" class="cbtn" id="km-pick-go">Use this model</button><button type="button" class="cbtn sec" id="km-pick-cancel">Cancel</button></div>
+ </div>
+ <div class="km-list" id="km-list" aria-live="polite"></div>
+ <div class="cmsg" id="km-msg" role="status" aria-live="polite"></div>
+ <div class="sub"><h3>If a key stops working</h3>
+  <div class="help">If you saved more than one key for a service, the others are tried automatically.</div>
+  <label class="chk"><input type="checkbox" id="km-failover"> Also try my other services as a backup</label>
+  <div class="help" id="km-fo-help"></div>
+ </div>
+</div></section>
 <section class="csec" id="s-niches" data-sec="niches" aria-labelledby="h-niches"><header class="cs-h"><h2 id="h-niches">Niches</h2><p class="cs-d">What each kind of clipping knows<span class="cs-live" id="n-sum"></span></p></header><div class="cbody">
  <div class="sub"><h3>Default niche</h3>
  <div class="cgrid"><div class="fld"><label>Default niche (used when a stream or job picks none and its category matches no pack)</label><select id="n-def"></select></div></div>
@@ -451,7 +457,7 @@ function show(on){document.body.classList.toggle("cp",on);$("#gear").classList.t
 function stopTimers(){clearTimeout(trTimer);clearTimeout(vodTimer);clearInterval(liveTimer);vodTimer=liveTimer=null}
 function startTimers(){stopTimers();liveTimer=setInterval(()=>{if(!document.body.classList.contains("cp"))return;loadStreams(true).catch(()=>{});loadAccounts().catch(()=>{})},15000);loadVod()}
 $("#gear").onclick=()=>{if(document.body.classList.contains("cp")){history.replaceState(null,"","#"+(typeof cur!=="undefined"?cur:"pending"));show(false)}else{location.hash="settings/"+curSec}};
-const SECS=["accounts","streams","vod","post","look","watermark","sound","ai","niches","trends"],SEC_ALIAS={past:"vod","past-streams":"vod",posting:"post",sound_and_edits:"sound",edits:"sound"};
+const SECS=["accounts","streams","vod","post","look","watermark","sound","ai","keys","niches","trends"],SEC_ALIAS={past:"vod","past-streams":"vod",posting:"post",sound_and_edits:"sound",edits:"sound","api-keys":"keys",apikeys:"keys"};
 let curSec="accounts";
 function selectSec(id){if(!SECS.includes(id))id="accounts";curSec=id;
  document.querySelectorAll("#cp .csec").forEach(x=>x.classList.toggle("on",x.dataset.sec===id));
@@ -492,11 +498,9 @@ function fillSettings(){
  $("#a-on").checked=!!s.audio.enabled;$("#a-ln").checked=!!s.audio.loudnorm;$("#a-exp").value=Math.round((s.audio.experiment_share||0)*100);$("#a-db").value=s.audio.music_db;
  $("#i-launch").checked=!!s.ai.launch_mode;$("#i-min").value=s.ai.min_score;
  $("#ai-noai").checked=!s.ai.enabled;$("#ai-frames").checked=s.ai.frames!==false;
- $("#ai-provider-fallback").checked=!!s.ai.allow_provider_fallback;
- const OAI_P=["groq","gemini","ollama","opencode","custom"];
- aiBackend=["auto","cli","api",...OAI_P].includes(s.ai.backend)?s.ai.backend:"auto";setSeg("#ai-backend",aiBackend);
+ aiBackend=["auto","cli","api","groq","gemini","ollama","opencode","custom"].includes(s.ai.backend)?s.ai.backend:"auto";$("#ai-backend").value=aiBackend;
  {const m=$("#ai-model"),want=s.ai.api_model||"claude-opus-5-5";if(![...m.options].some(o=>o.value===want)){const o=document.createElement("option");o.value=want;o.textContent=want;m.append(o)}m.value=want}
- mark("#ai-model","ai.api_model");mark("#ai-noai","ai.enabled");mark("#ai-provider-fallback","ai.allow_provider_fallback");syncNoAiUi();syncOaiBox();
+ mark("#ai-model","ai.api_model");mark("#ai-noai","ai.enabled");syncNoAiUi();syncOaiBox();
  if(s.niche){const nd=$("#n-def");if([...nd.options].some(o=>o.value===s.niche.default))nd.value=s.niche.default}
  mark("#n-def","niche.default");
  const m=S.music||{};$("#a-music").textContent=["emotional","hype","chill"].map(k=>k+": "+(m[k]||0)).join("   ")+((m.emotional||0)+(m.hype||0)+(m.chill||0)===0?"   (no tracks: no music is added)":"");
@@ -544,9 +548,15 @@ const payloads={
  ai:()=>({ai:{launch_mode:$("#i-launch").checked,min_score:num("#i-min")}}),
  aimode:()=>({ai:{enabled:!$("#ai-noai").checked}}),
  aiconn:()=>{
-  const o={backend:aiBackend,api_model:val("#ai-model"),openai_model:val("#ai-oai-model"),openai_vision_model:val("#ai-oai-vis"),frames:$("#ai-frames").checked,allow_provider_fallback:$("#ai-provider-fallback").checked};
-  if(aiBackend==="ollama")o.ollama_url=val("#ai-oai-url").trim()||"http://localhost:11434/v1";
-  if(aiBackend==="custom")o.custom_url=val("#ai-oai-url").trim();
+  const o={backend:aiBackend,frames:$("#ai-frames").checked};
+  if(aiBackend==="api"||aiBackend==="auto")o.api_model=val("#ai-model");
+  const mem=parkedMemory(aiBackend);
+  if(OAI_PROVIDERS.includes(aiBackend)){
+   const t=val("#ai-oai-model"),v=val("#ai-oai-vis");
+   o.openai_model=t;o.openai_vision_model=v;mem[aiBackend]={text:t,vision:v};
+   if(aiBackend==="ollama")o.ollama_url=val("#ai-oai-url").trim()||"http://localhost:11434/v1";
+   if(aiBackend==="custom")o.custom_url=val("#ai-oai-url").trim()}
+  o.provider_models=JSON.stringify(mem);
   return {ai:o}},
  niche:()=>({niche:{default:val("#n-def")}}),
  watermark:()=>({watermark:{enabled:$("#wm-on").checked,text:val("#wm-text").trim(),youtube_text:val("#wm-yt").trim(),instagram_text:val("#wm-ig").trim(),style:wmStyle,opacity:Math.round(Number(val("#wm-op"))*100)/100,size:wmSize}})};
@@ -555,209 +565,244 @@ document.querySelectorAll("#cp button[data-save]").forEach(b=>b.onclick=async()=
  try{const r=await post("/api/settings",payloads[k]());msg("#m-"+k,r.message+((r.notes||[]).length?" ("+r.notes.join("; ")+")":""),r.restart_needed&&r.restart_needed.length?"warn":"ok");await loadSettings();if(k==="niche")await loadNiches();if(k==="aiconn")await loadAi()}
  catch(e){msg("#m-"+k,e.message,"bad")}finally{b.disabled=false}});
 
-// ---------- AI connection (write-only key, backend, OpenAI-compatible discovery, no-AI mode, test)
+// ---------- Active AI (which service is used) and API Keys (the saved keys)
 const OAI_PROVIDERS=["groq","gemini","ollama","opencode","custom"];
 const OAI_META={
- groq:{label:"Groq",keyRoute:"groq",ph:"Paste Groq API key (gsk_...)",urlEdit:false,url:"https://api.groq.com/openai/v1",help:"Free tier at console.groq.com"},
- gemini:{label:"Gemini AI Studio",keyRoute:"gemini",ph:"Paste Gemini API key (AIza... or AQ....)",urlEdit:false,url:"https://generativelanguage.googleapis.com/v1beta/openai",help:"Free tier at aistudio.google.com"},
- ollama:{label:"Ollama",keyRoute:"ollama",ph:"Optional API key (usually blank for local)",urlEdit:true,url:"http://localhost:11434/v1",help:"Local Ollama OpenAI-compatible endpoint (default http://localhost:11434/v1)"},
- opencode:{label:"OpenCode Go (Free)",keyRoute:"opencode",ph:"Optional OpenCode API key",urlEdit:false,url:"https://opencode.ai/zen/v1",help:"Only free models (-free or $0 pricing) are shown"},
- custom:{label:"Custom API",keyRoute:"custom_ai",ph:"Optional API key",urlEdit:true,url:"",help:"Enter any OpenAI-compatible base URL (e.g. http://localhost:8000/v1)"}};
+ groq:{label:"Groq",urlEdit:false,url:"https://api.groq.com/openai/v1"},
+ gemini:{label:"Google Gemini",urlEdit:false,url:"https://generativelanguage.googleapis.com/v1beta/openai"},
+ ollama:{label:"Ollama",urlEdit:true,url:"http://localhost:11434/v1"},
+ opencode:{label:"OpenCode Go",urlEdit:false,url:"https://opencode.ai/zen/v1"},
+ custom:{label:"Custom service",urlEdit:true,url:""}};
+const SVC_NAME={api:"Anthropic (Claude)",cli:"Claude Code",auto:"Choose automatically",groq:"Groq",gemini:"Google Gemini",opencode:"OpenCode Go",ollama:"Ollama (on this computer)",custom:"Custom service"};
 const AI_MODELS_CACHE={};
-const AI_POOL_PROVIDER_LABELS={
- anthropic:"Anthropic",groq:"Groq",gemini:"Gemini AI Studio",
- ollama:"Ollama",opencode:"OpenCode Go",custom:"Custom OpenAI-compatible"
-};
-let aiPoolRequest=0;
-function renderKeyPool(d){
- const keys=Array.isArray(d.keys)?d.keys:[];
- const external=Number(d.external_count||0),total=Number(d.effective_count||0);
- $("#ai-pool-summary").textContent=
-  keys.length+" saved pool key"+(keys.length===1?"":"s")+
-  (external?"; "+external+" additional key"+(external===1?"":"s")+" from existing settings or environment":"")+
-  "; "+total+" unique key"+(total===1?"":"s")+" available to "+(d.label||"this provider")+".";
- const list=$("#ai-pool-list");
- if(!keys.length){
-  list.innerHTML='<div class="help">No extra keys saved for this provider yet. Add one above. The existing single-key setting and environment keys remain available.</div>';
-  return;
- }
- list.innerHTML=keys.map((k,i)=>`<div class="pool-item">
-  <span class="pool-order">${String(i+1).padStart(2,"0")}</span>
-  <span class="pool-key">${esc(k.label||("Key "+(i+1)))}</span>
-  <span class="pool-actions">
-   <button type="button" class="cbtn sec" data-pool-action="up" data-index="${k.index}" aria-label="Move key ${i+1} up" title="Move up"${i===0?" disabled":""}>↑</button>
-   <button type="button" class="cbtn sec" data-pool-action="down" data-index="${k.index}" aria-label="Move key ${i+1} down" title="Move down"${i===keys.length-1?" disabled":""}>↓</button>
-   <button type="button" class="cbtn dng" data-pool-action="remove" data-index="${k.index}" aria-label="Remove key ${i+1}">Remove</button>
-  </span>
- </div>`).join("");
- list.querySelectorAll("[data-pool-action]").forEach(b=>b.onclick=async()=>{
-  const action=b.dataset.poolAction,index=Number(b.dataset.index),provider=val("#ai-pool-provider");
-  const key=keys[index];
-  if(action==="remove"&&!confirm("Remove "+(key?.label||"this key")+" from the "+(d.label||provider)+" pool?"))return;
-  b.disabled=true;
-  try{
-   const r=await post("/api/keys/pool/"+encodeURIComponent(provider)+"/"+(action==="remove"?"remove":"move"),
-    action==="remove"?{index}:{index,direction:action});
-   msg("#ai-pool-msg",r.message||"Key pool updated.","ok");
-   await loadAi();
-  }catch(err){msg("#ai-pool-msg",err.message,"bad");b.disabled=false}
- });
-}
-async function loadKeyPool(){
- const provider=val("#ai-pool-provider");
- if(!provider)return;
- const request=++aiPoolRequest;
- $("#ai-pool-list").innerHTML='<div class="help">Loading saved keys...</div>';
- try{
-  const d=await j("/api/ai/key-pool/"+encodeURIComponent(provider));
-  if(request!==aiPoolRequest||provider!==val("#ai-pool-provider"))return;
-  renderKeyPool(d);
- }catch(err){
-  if(request!==aiPoolRequest)return;
-  $("#ai-pool-summary").textContent="Could not load this provider's key pool.";
-  $("#ai-pool-list").innerHTML="";
-  msg("#ai-pool-msg",err.message,"bad");
- }
-}
-$("#ai-pool-provider").addEventListener("change",()=>{
- aiPoolUserSelected=true;
- $("#ai-pool-key").value="";
- syncPoolKeyPlaceholder();
- msg("#ai-pool-msg","");
- loadKeyPool();
-});
-$("#ai-pool-form").onsubmit=async e=>{
- e.preventDefault();
- const provider=val("#ai-pool-provider"),key=val("#ai-pool-key").trim(),button=$("#ai-pool-add");
- if(!key){msg("#ai-pool-msg","Paste an API key first.","bad");return}
- button.disabled=true;msg("#ai-pool-msg","Saving key securely...");
- try{
-  const r=await post("/api/keys/pool/"+encodeURIComponent(provider)+"/add",{value:key});
-  $("#ai-pool-key").value="";
-  msg("#ai-pool-msg",r.message||"Key pool updated.",r.added?"ok":"warn");
-  await loadAi();
- }catch(err){$("#ai-pool-key").value="";msg("#ai-pool-msg",err.message,"bad")}
- finally{button.disabled=false}
-};
+let KM=null,kmPickSvc=null,kmModels=[];
+function svcName(b){
+ if(b==="custom"&&/api\.openai\.com/.test(((AI&&AI.providers&&AI.providers.custom&&AI.providers.custom.base_url)||"")))return "OpenAI";
+ return SVC_NAME[b]||b}
+function savedAi(){return (S&&S.settings&&S.settings.ai)||{}}
+function modelMemory(){try{const m=JSON.parse(savedAi().provider_models||"{}");return m&&typeof m==="object"?m:{}}catch(e){return {}}}
+// The saved model setting belongs to the service in use. Park it under that service before another one takes over,
+// so a model name from one company is never sent to another.
+function parkedMemory(newBackend){
+ const mem=modelMemory(),left=AI&&AI.backend,sa=savedAi();
+ if(OAI_PROVIDERS.includes(left)&&left!==newBackend&&(sa.openai_model||sa.openai_vision_model))mem[left]={text:sa.openai_model||"",vision:sa.openai_vision_model||""};
+ return mem}
+function wantModels(p){
+ const sa=savedAi();
+ if(AI&&AI.backend===p)return {text:sa.openai_model||"",vision:sa.openai_vision_model||""};
+ const m=modelMemory()[p]||{};return {text:m.text||"",vision:m.vision||""}}
+function defModel(p){return ((AI&&AI.providers&&AI.providers[p])||{}).default_model||""}
+
 function syncNoAiUi(){
  const off=$("#ai-noai")&&$("#ai-noai").checked;
  [$("#ai-conn"),$("#ai-pick-sub")].forEach(x=>{if(!x)return;x.style.opacity=off?"0.45":"1";x.style.pointerEvents=off?"none":"auto"});
 }
 $("#ai-noai").addEventListener("change",syncNoAiUi);
+
+function syncModelSummary(){
+ const t=$("#ai-oai-model").value,d=defModel(aiBackend);
+ $("#ai-model-sum").textContent="Model: "+(t||(d?d+" (recommended)":"not chosen yet"))}
 function fillOaiSelects(models){
- const textSel=$("#ai-oai-model"),visSel=$("#ai-oai-vis");
- const wantText=(S&&S.settings&&S.settings.ai&&S.settings.ai.openai_model)||"";
- const wantVis=(S&&S.settings&&S.settings.ai&&S.settings.ai.openai_vision_model)||"";
+ const textSel=$("#ai-oai-model"),visSel=$("#ai-oai-vis"),want=wantModels(aiBackend),d=defModel(aiBackend);
  textSel.replaceChildren();visSel.replaceChildren();
- const noneOpt=el("option",{value:"",text:"Auto / None (skip images, use local facecam)"});
- visSel.append(noneOpt);
+ textSel.append(el("option",{value:"",text:d?"Recommended ("+d+")":"Choose a model..."}));
+ visSel.append(el("option",{value:"",text:"None (skip pictures)"}));
  const nonVis=(models||[]).filter(m=>!m.vision),vis=(models||[]).filter(m=>m.vision);
- if(nonVis.length){
-  const g=document.createElement("optgroup");g.label="Suggested (Text / Non-Vision)";
-  for(const m of nonVis)g.append(el("option",{value:m.id,text:m.label||`${m.id} [Text-only]`}));
-  textSel.append(g);
- }
+ if(nonVis.length){const g=document.createElement("optgroup");g.label="Text models";for(const m of nonVis)g.append(el("option",{value:m.id,text:m.label||m.id}));textSel.append(g)}
  if(vis.length){
-  const g1=document.createElement("optgroup");g1.label="Vision-Capable";
-  const g2=document.createElement("optgroup");g2.label="Vision-Capable Models";
-  for(const m of vis){
-   g1.append(el("option",{value:m.id,text:m.label||`${m.id} [Vision]`}));
-   g2.append(el("option",{value:m.id,text:m.label||`${m.id} [Vision]`}));
-  }
-  textSel.append(g1);visSel.append(g2);
- }
- if(wantText&&![...textSel.options].some(o=>o.value===wantText))textSel.append(el("option",{value:wantText,text:wantText+" (saved)"}));
- if(wantVis&&![...visSel.options].some(o=>o.value===wantVis))visSel.append(el("option",{value:wantVis,text:wantVis+" (saved)"}));
- if(!textSel.options.length)textSel.append(el("option",{value:"",text:"Click Discover Models..."}));
- textSel.value=wantText||((nonVis[0]||vis[0]||{}).id||"");
- visSel.value=wantVis||"";
-}
+  const g1=document.createElement("optgroup"),g2=document.createElement("optgroup");g1.label="Models that can see pictures";g2.label="Models that can see pictures";
+  for(const m of vis){g1.append(el("option",{value:m.id,text:m.label||m.id}));g2.append(el("option",{value:m.id,text:m.label||m.id}))}
+  textSel.append(g1);visSel.append(g2)}
+ if(want.text&&![...textSel.options].some(o=>o.value===want.text))textSel.append(el("option",{value:want.text,text:want.text+" (saved)"}));
+ if(want.vision&&![...visSel.options].some(o=>o.value===want.vision))visSel.append(el("option",{value:want.vision,text:want.vision+" (saved)"}));
+ textSel.value=want.text;visSel.value=want.vision;
+ syncModelSummary()}
+$("#ai-oai-model").addEventListener("change",syncModelSummary);
 function syncOaiBox(){
  const isOai=OAI_PROVIDERS.includes(aiBackend);
- $("#ai-anth-box").hidden=isOai;$("#ai-oai-box").hidden=!isOai;
+ $("#ai-anth-box").hidden=!(aiBackend==="api"||aiBackend==="auto");$("#ai-oai-box").hidden=!isOai;
+ $("#ai-be-help").textContent=aiBackend==="auto"
+  ?"The app uses the first service that is ready. To choose one yourself, pick it here."
+  :aiBackend==="cli"?"Uses Claude Code on this computer. No key is needed.":"Add or change the keys for this service in API Keys.";
  if(!isOai)return;
- const meta=OAI_META[aiBackend],pinfo=(AI&&AI.providers&&AI.providers[aiBackend])||{};
- const sAi=(S&&S.settings&&S.settings.ai)||{};
+ const meta=OAI_META[aiBackend],sa=savedAi();
  $("#ai-oai-url-row").hidden=!meta.urlEdit;
- $("#ai-oai-url").value=aiBackend==="ollama"?(sAi.ollama_url||meta.url):aiBackend==="custom"?(sAi.custom_url||""):meta.url;
- $("#ai-oai-url-help").textContent=meta.help;
- $("#ai-oai-klab").textContent=meta.label+" API key";
- $("#ai-oai-key").placeholder=pinfo.key_stored?"Paste a new key to replace it":meta.ph;
- $("#ai-oai-krm").hidden=!pinfo.key_stored;
+ $("#ai-oai-url").value=aiBackend==="ollama"?(sa.ollama_url||meta.url):aiBackend==="custom"?(sa.custom_url||""):meta.url;
+ $("#ai-oai-url-help").textContent=aiBackend==="ollama"?"Leave this as it is unless Ollama runs somewhere else.":"For example http://localhost:8000/v1";
  msg("#ai-dmsg","");
  fillOaiSelects(AI_MODELS_CACHE[aiBackend]||[]);
-}
-let aiPoolUserSelected=false;
-function syncPoolKeyPlaceholder(){
- const provider=val("#ai-pool-provider");
- $("#ai-pool-key").placeholder="Paste "+(AI_POOL_PROVIDER_LABELS[provider]||"provider")+" API key";
-}
-async function loadAi(){
- const d=await j("/api/ai");AI=d;renderAi();
- if(!aiPoolUserSelected){
-  const provider=d.backend==="api"?"anthropic":(OAI_PROVIDERS.includes(d.backend)?d.backend:"anthropic");
-  $("#ai-pool-provider").value=provider;
- }
- syncPoolKeyPlaceholder();
- await loadKeyPool();
-}
-function renderAi(){const d=AI;if(!d)return;
- let where="nothing yet";
- if(!d.enabled)where="No-AI Mode (disabled)";
- else if(d.backend==="api")where="Anthropic API ("+d.api_model+")";
- else if(d.backend==="cli")where="Claude Code on this computer";
- else if(OAI_PROVIDERS.includes(d.backend))where=(OAI_META[d.backend]?.label||d.backend)+" ("+d.model+")";
- let t="Using: "+where+". ";
- t+=d.allow_provider_fallback?"Cross-provider failover is enabled. ":"Cross-provider failover is off; same-provider key rotation remains active. ";
- if(!d.enabled){t+="All AI calls are disabled; local senses, Whisper, and MediaPipe handle clipping."}
- else if(OAI_PROVIDERS.includes(d.backend)){
-  const p=(d.providers&&d.providers[d.backend])||{},parts=[];
-  if(p.pool_key_count)parts.push(p.pool_key_count+" key"+(p.pool_key_count===1?"":"s")+" saved in the API pool.");
-  if(p.key_stored)parts.push("A separate single API key is saved.");
-  else if(p.key_from_env)parts.push("API key(s) are configured through the environment.");
-  if(!parts.length)parts.push(p.key_required?"No API key saved yet.":"No key required.");
-  t+=parts.join(" ");
- }else{
-  const parts=[];
-  if(d.pool_key_count)parts.push(d.pool_key_count+" additional key"+(d.pool_key_count===1?"":"s")+" saved in the API pool.");
-  if(d.key_stored)parts.push("A separate Anthropic API key is saved.");
-  else if(d.key_from_env)parts.push("API key(s) are configured through the environment (read only).");
-  if(!parts.length)parts.push("No Anthropic API key saved.");
-  t+=parts.join(" ");
-  if(d.backend_setting!=="api")t+=d.cli_found?" Claude Code was found.":" Claude Code was not found.";
- }
- if(d.enabled&&!d.ready)t+=" Not ready: configure a key/URL or switch provider.";
- $("#ai-state").textContent=t;
- $("#ai-krm").hidden=!d.key_stored;$("#ai-key").placeholder=d.key_stored?"Paste a new key to replace it":"Paste key (sk-ant-...)";
+ if(!wantModels(aiBackend).text&&!defModel(aiBackend))$("#ai-model-adv").open=true}
+$("#ai-backend").addEventListener("change",()=>{aiBackend=$("#ai-backend").value;syncOaiBox()});
+
+async function loadAi(){const d=await j("/api/ai");AI=d;renderAi();await loadKeys()}
+function renderAi(){
+ const d=AI;if(!d)return;
+ let t,cls="";
+ if(!d.enabled){t="No-AI Mode is on, so no AI service is used.";cls="off"}
+ else if(d.backend==="none"){t="No AI service is ready yet. Add a key in API Keys, or choose Claude Code.";cls="warn"}
+ else{
+  t="In use: "+svcName(d.backend)+(d.model&&d.backend!=="cli"?" · "+d.model:"")+(d.backend_setting==="auto"?" (chosen automatically)":"");
+  if(!d.ready){t+=". Not ready yet: it needs a key. Add one in API Keys.";cls="warn"}}
+ const box=$("#ai-state");box.textContent=t;box.className="ai-now "+cls;
+ const co=$("#ai-backend option[value=custom]");if(co)co.textContent=svcName("custom");   // same name here and in the status line
  syncNoAiUi();syncOaiBox()}
-$("#ai-backend").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;aiBackend=b.dataset.v;setSeg("#ai-backend",aiBackend);syncOaiBox()});
-$("#ai-backend").addEventListener("keydown",e=>{if(!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key))return;const bs=[...$("#ai-backend").querySelectorAll("button")],i=bs.indexOf(document.activeElement);if(i<0)return;e.preventDefault();
- const n=bs[(i+(e.key==="ArrowLeft"||e.key==="ArrowUp"?-1:1)+bs.length)%bs.length];aiBackend=n.dataset.v;setSeg("#ai-backend",aiBackend);syncOaiBox();n.focus()});
-$("#ai-kform").onsubmit=async e=>{e.preventDefault();const b=$("#ai-kbtn"),v=val("#ai-key").trim();if(!v){msg("#ai-kmsg","Paste the key first.","bad");return}
- b.disabled=true;msg("#ai-kmsg","Saving...");
- try{await post("/api/keys/anthropic",{value:v});$("#ai-key").value="";msg("#ai-kmsg","Saved. The key is stored and will not be shown again.","ok");await loadAi()}catch(err){msg("#ai-kmsg",err.message,"bad")}finally{b.disabled=false}};
-$("#ai-krm").onclick=async()=>{if(!confirm("Remove the stored Anthropic API key?"))return;
- try{await post("/api/keys/anthropic/remove",{});msg("#ai-kmsg","Removed.","ok");await loadAi()}catch(err){msg("#ai-kmsg",err.message,"bad")}};
-$("#ai-oai-kform").onsubmit=async e=>{e.preventDefault();const meta=OAI_META[aiBackend];if(!meta)return;
- const b=$("#ai-oai-kbtn"),v=val("#ai-oai-key").trim();if(!v){msg("#ai-oai-kmsg","Paste the key first.","bad");return}
- b.disabled=true;msg("#ai-oai-kmsg","Saving...");
- try{await post("/api/keys/"+meta.keyRoute,{value:v});$("#ai-oai-key").value="";msg("#ai-oai-kmsg","Saved.","ok");await loadAi()}catch(err){msg("#ai-oai-kmsg",err.message,"bad")}finally{b.disabled=false}};
-$("#ai-oai-krm").onclick=async()=>{const meta=OAI_META[aiBackend];if(!meta||!confirm("Remove the stored "+meta.label+" API key?"))return;
- try{await post("/api/keys/"+meta.keyRoute+"/remove",{});msg("#ai-oai-kmsg","Removed.","ok");await loadAi()}catch(err){msg("#ai-oai-kmsg",err.message,"bad")}};
+
+// Has the person changed the Active AI form without saving? Test AI only ever tests what is saved.
+function aiDirty(){
+ const sa=savedAi();if(!sa.backend)return false;
+ if(aiBackend!==sa.backend)return true;
+ if((aiBackend==="api"||aiBackend==="auto")&&val("#ai-model")!==(sa.api_model||"claude-opus-5-5"))return true;
+ if(OAI_PROVIDERS.includes(aiBackend)){
+  if(val("#ai-oai-model")!==(sa.openai_model||""))return true;
+  if(val("#ai-oai-vis")!==(sa.openai_vision_model||""))return true;
+  if(aiBackend==="ollama"&&val("#ai-oai-url").trim()!==(sa.ollama_url||""))return true;
+  if(aiBackend==="custom"&&val("#ai-oai-url").trim()!==(sa.custom_url||""))return true}
+ return false}
 $("#ai-discover").onclick=async()=>{const b=$("#ai-discover");if(!OAI_PROVIDERS.includes(aiBackend))return;
- b.disabled=true;msg("#ai-dmsg","Discovering models...");
+ b.disabled=true;msg("#ai-dmsg","Looking for models...");
  try{
   const body={provider:aiBackend};
   if(OAI_META[aiBackend].urlEdit)body.base_url=val("#ai-oai-url").trim();
   const r=await post("/api/ai/models",body);
   AI_MODELS_CACHE[aiBackend]=r.models||[];
   fillOaiSelects(AI_MODELS_CACHE[aiBackend]);
-  const nv=AI_MODELS_CACHE[aiBackend].filter(m=>!m.vision).length,v=AI_MODELS_CACHE[aiBackend].filter(m=>m.vision).length;
-  msg("#ai-dmsg",`Found ${AI_MODELS_CACHE[aiBackend].length} models (${v} vision, ${nv} text-only).`,"ok");
+  msg("#ai-dmsg","Found "+AI_MODELS_CACHE[aiBackend].length+" models.","ok");
  }catch(err){msg("#ai-dmsg",err.message,"bad")}finally{b.disabled=false}};
-$("#ai-test").onclick=async()=>{const b=$("#ai-test");b.disabled=true;msg("#ai-tmsg","Saving your choices and testing AI...");
- try{await post("/api/settings",payloads.aiconn());await loadSettings();await loadAi();const r=await post("/api/ai/test",{});msg("#ai-tmsg","It works: "+r.backend+", "+r.model,"ok")}
+$("#ai-test").onclick=async()=>{const b=$("#ai-test");
+ if(aiDirty()){msg("#ai-tmsg","You changed something. Press Save first, then Test.","warn");return}
+ b.disabled=true;msg("#ai-tmsg","Testing "+svcName(AI&&AI.backend||aiBackend)+"...");
+ try{const r=await post("/api/ai/test",{});
+  msg("#ai-tmsg",r.message+(r.model?" Model: "+r.model+".":"")+(r.key_tail?" Key ending "+r.key_tail+".":""),"ok")}
  catch(err){msg("#ai-tmsg",err.message,"bad")}finally{b.disabled=false}};
+
+// ---------- API Keys
+const KM_COL={anthropic:"#d97757",groq:"#f55036",gemini:"#4285f4",opencode:"#6b7280",ollama:"#3b3b46",custom:"#7c5cff",openai:"#10a37f"};
+const KM_MARK={anthropic:"A",groq:"Gq",gemini:"Ge",opencode:"OC",ollama:"Ol",custom:"C",openai:"AI"};
+function kmKind(s){return s.name==="OpenAI"?"openai":s.id}
+async function loadKeys(){
+ try{KM=await j("/api/ai/keys");renderKeys()}
+ catch(err){$("#km-list").innerHTML="";msg("#km-msg","Could not load your keys: "+err.message,"bad")}}
+function kmCard(s){
+ const kind=kmKind(s),mark=KM_MARK[kind]||esc((s.name||"?")[0]);
+ const act=s.active
+  ?`<span class="km-cur">Currently in use</span>`
+  :`<button type="button" class="cbtn" data-km="switch" data-svc="${esc(s.id)}"${s.can_switch?"":" disabled"}>Use this one</button>`;
+ const why=!s.active&&!s.can_switch&&s.reason?`<div class="help">${esc(s.reason)}</div>`:"";
+ const model=s.model?`<div class="help">Model: ${esc(s.model)}</div>`:(s.needs_model?`<div class="help">No model chosen yet. You will pick one when you press “Use this one”.</div>`:"");
+ const keys=s.keys.map(k=>`<li><span class="km-mask">••••••••${esc(k.tail)}</span><span class="km-src">${k.source==="env"?"From your computer’s settings":"Saved"}</span>${
+  k.removable?`<button type="button" class="cbtn dng" data-km="remove" data-svc="${esc(s.id)}" data-src="${esc(k.source)}" data-index="${k.index==null?"":k.index}" data-fp="${esc(k.fp||"")}" data-route="${esc(k.route||"")}" data-tail="${esc(k.tail)}">Remove</button>`:`<span class="help">Cannot be removed here</span>`}</li>`).join("")
+  ||`<li><span class="km-mask">${s.key_required?"No key saved":"No key needed"}</span></li>`;
+ return `<div class="km-card${s.active?" on":""}" data-svc="${esc(s.id)}">
+  <div class="km-head"><span class="km-badge" style="background:${KM_COL[kind]||"#6b7280"}" aria-hidden="true">${mark}</span>
+   <div class="km-title"><b>${esc(s.name)}</b><span class="km-chip${s.active?" on":""}">${s.active?"In use":"Saved"}</span></div>
+   <div class="km-act">${act}</div></div>
+  ${model}${why}<ul class="km-keys">${keys}</ul></div>`}
+function renderKeys(){
+ const d=KM;if(!d)return;
+ $("#km-now").textContent=d.active&&d.active!=="none"
+  ?"In use right now: "+(d.active_name||svcName(d.active))+(d.via_auto?" (chosen automatically)":"")
+  :"No AI service is ready yet. Add a key below to get started.";
+ $("#km-list").innerHTML=d.services.length?d.services.slice().sort((x,y)=>(y.active?1:0)-(x.active?1:0)).map(kmCard).join(""):`<div class="km-empty"><b>No keys yet.</b><span>Press “+ Add API key” to add your first one.</span></div>`;
+ $("#km-failover").checked=!!d.failover;
+ $("#km-fo-help").textContent=d.failover
+  ?"Backup is ON. If your service fails, another service you saved a key for may be tried. It would receive the same text and pictures, and may charge you separately."
+  :"Backup is OFF. Your requests are only ever sent to "+(d.active_name||"the service in use")+".";
+ if(!$("#km-form").hidden)kmFillSvc(true)}
+
+$("#km-list").addEventListener("click",async e=>{
+ const b=e.target.closest("button[data-km]");if(!b||b.disabled)return;
+ if(b.dataset.km==="switch")return kmSwitch(b.dataset.svc,b);
+ if(b.dataset.km==="remove")return kmRemove(b)});
+async function kmSwitch(svc,btn){
+ if(btn)btn.disabled=true;msg("#km-msg","Switching...");
+ try{
+  const r=await post("/api/ai/switch",{provider:svc});
+  if(!r.switched&&r.needs_model){msg("#km-msg","");kmOpenPick(svc);return}
+  msg("#km-msg",r.message,"ok");$("#km-pick").hidden=true;await loadSettings();await loadAi()
+ }catch(err){msg("#km-msg",err.message,"bad")}finally{if(btn)btn.disabled=false}}
+async function kmRemove(b){
+ const s=(KM&&KM.services||[]).find(x=>x.id===b.dataset.svc),name=s?s.name:"this service",tail=b.dataset.tail;
+ let q="Remove the key"+(tail?" ending "+tail:"")+" from "+name+"?";
+ if(s&&s.active&&s.keys.length===1)q+="\n\nIt is the only key for the service in use, so the AI will stop working until you add another one.";
+ else q+="\n\nYou can add it again later.";
+ if(!confirm(q))return;
+ b.disabled=true;
+ try{
+  if(b.dataset.src==="pool")await post("/api/keys/pool/"+encodeURIComponent(b.dataset.svc)+"/remove",{index:Number(b.dataset.index),fp:b.dataset.fp});
+  else await post("/api/keys/"+encodeURIComponent(b.dataset.route)+"/remove",{});
+  msg("#km-msg","Key removed.","ok");await loadAi()
+ }catch(err){msg("#km-msg",err.message,"bad");b.disabled=false}}
+
+// Picking a model, for services that have no built-in default
+function kmOpenPick(svc){
+ kmPickSvc=svc;kmModels=[];
+ const s=(KM&&KM.services||[]).find(x=>x.id===svc);
+ $("#km-pick-h").textContent="Choose a model for "+(s?s.name:svc);
+ $("#km-pick-sel").innerHTML='<option value="">Press “Find models” first</option>';$("#km-pick-txt").value="";msg("#km-pmsg","");
+ $("#km-pick").hidden=false;$("#km-pick").scrollIntoView({block:"nearest",behavior:"smooth"})}
+$("#km-find").onclick=async()=>{
+ if(!kmPickSvc)return;const b=$("#km-find");b.disabled=true;msg("#km-pmsg","Looking for models...");
+ try{
+  const r=await post("/api/ai/models",{provider:kmPickSvc});kmModels=r.models||[];
+  $("#km-pick-sel").innerHTML=kmModels.length?kmModels.map(m=>`<option value="${esc(m.id)}">${esc(m.label||m.id)}</option>`).join(""):'<option value="">No models found</option>';
+  msg("#km-pmsg","Found "+kmModels.length+" models.","ok")
+ }catch(err){msg("#km-pmsg",err.message,"bad")}finally{b.disabled=false}};
+$("#km-pick-cancel").onclick=()=>{$("#km-pick").hidden=true;kmPickSvc=null};
+$("#km-pick-go").onclick=async()=>{
+ const model=val("#km-pick-txt").trim()||val("#km-pick-sel");
+ if(!model){msg("#km-pmsg","Choose or type a model first.","bad");return}
+ const found=kmModels.find(m=>m.id===model);
+ const b=$("#km-pick-go");b.disabled=true;
+ try{
+  const r=await post("/api/ai/switch",{provider:kmPickSvc,model,vision_model:found&&found.vision?model:""});
+  msg("#km-msg",r.message,"ok");$("#km-pick").hidden=true;kmPickSvc=null;await loadSettings();await loadAi()
+ }catch(err){msg("#km-pmsg",err.message,"bad")}finally{b.disabled=false}};
+
+// Adding a key
+function kmCat(){return ((KM&&KM.catalog)||[]).find(c=>c.id===$("#km-svc").value)||null}
+function kmSvcChange(){
+ const c=kmCat();if(!c)return;
+ $("#km-where").textContent=c.where;$("#km-key").placeholder=c.ph;
+ $("#km-key-l").textContent=c.key_required?"API key":"API key (optional)";
+ $("#km-url-row").hidden=!c.needs_url;
+ if(c.needs_url){
+  const cur=((KM.services||[]).find(s=>s.id===c.provider)||{}).url;
+  $("#km-url").value=cur||c.default_url||"";
+  $("#km-url-help").textContent=c.provider==="ollama"?"Leave this as it is unless Ollama runs somewhere else.":"For example http://localhost:8000/v1"}
+ msg("#km-fmsg","")}
+function kmFillSvc(keep){
+ const sel=$("#km-svc"),want=keep?sel.value:"";
+ sel.innerHTML=((KM&&KM.catalog)||[]).map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
+ if(want&&[...sel.options].some(o=>o.value===want))sel.value=want;
+ if(!keep)kmSvcChange()}
+$("#km-svc").addEventListener("change",kmSvcChange);
+$("#km-add").onclick=()=>{const f=$("#km-form");f.hidden=!f.hidden;if(!f.hidden){kmFillSvc(false);$("#km-key").value="";$("#km-key").focus()}};
+$("#km-cancel").onclick=()=>{$("#km-form").hidden=true;$("#km-key").value="";msg("#km-fmsg","")};
+$("#km-form").onsubmit=async e=>{
+ e.preventDefault();const c=kmCat();if(!c)return;
+ const key=val("#km-key").trim();
+ if(c.key_required&&!key){msg("#km-fmsg","Paste the key first.","bad");return}
+ let url=null;
+ if(c.needs_url){url=val("#km-url").trim();if(!url){msg("#km-fmsg","Type the web address first.","bad");return}}
+ else if(c.fixed_url)url=c.fixed_url;
+ const cur=((KM.services||[]).find(s=>s.id===c.provider)||{});
+ if(url!==null&&c.provider==="custom"&&cur.url&&cur.url!==url&&cur.keys&&cur.keys.length
+    &&!confirm("Your Custom service currently points to "+cur.url+".\n\nSaving this will point it to "+url+" instead. Continue?"))return;
+ const btn=$("#km-save");btn.disabled=true;msg("#km-fmsg","Saving...");
+ try{
+  if(key)await post("/api/keys/pool/"+encodeURIComponent(c.provider)+"/add",{value:key});
+  if(url!==null&&url!==(cur.url||""))await post("/api/settings",{ai:{[c.provider==="ollama"?"ollama_url":"custom_url"]:url}});
+  $("#km-key").value="";$("#km-form").hidden=true;msg("#km-fmsg","");
+  await loadSettings();
+  if(!key){await kmSwitch(c.provider);return}   // nothing to store (for example Ollama): just start using it
+  const wasActive=cur.active&&(!c.fixed_url||cur.url===c.fixed_url);
+  await loadAi();
+  msg("#km-msg",wasActive?"Key saved. "+c.name+" will now use all of its saved keys.":"Key saved. Press “Use this one” on "+c.name+" to start using it.","ok")
+ }catch(err){$("#km-key").value="";msg("#km-fmsg",err.message,"bad")}finally{btn.disabled=false}};
+$("#km-failover").onchange=async()=>{
+ const on=$("#km-failover").checked;
+ try{await post("/api/settings",{ai:{allow_provider_fallback:on}});msg("#km-msg",on?"Backup services are on.":"Backup services are off.","ok");await loadSettings();await loadAi()}
+ catch(err){msg("#km-msg",err.message,"bad");$("#km-failover").checked=!on}};
 
 // ---------- streams
 const PL={twitch:"Twitch",youtube:"YouTube",kick:"Kick"};

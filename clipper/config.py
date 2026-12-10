@@ -55,6 +55,7 @@ DEFAULTS: dict = {
            "api_model": "claude-opus-5-5",
            "openai_model": "",
            "openai_vision_model": "",
+           "provider_models": "",         # remembered model per service (JSON), see ai.provider_models
            "ollama_url": "http://localhost:11434/v1",
            "custom_url": "",
            "timeout_seconds": 120, "min_score": 4, "playbook_file": "playbook.md",
@@ -345,6 +346,7 @@ SETTINGS_SCHEMA: dict[str, dict] = {
     "ai.api_model": {"t": "str", "maxlen": 60},
     "ai.openai_model": {"t": "str", "maxlen": 160},
     "ai.openai_vision_model": {"t": "str", "maxlen": 160},
+    "ai.provider_models": {"t": "str", "maxlen": 4000},
     "ai.ollama_url": {"t": "str", "maxlen": 300},
     "ai.custom_url": {"t": "str", "maxlen": 300},
     "ai.frames": {"t": "bool"},
