@@ -20,7 +20,7 @@ Read this before you post anything.
 - Watches live streams from Twitch, YouTube and Kick through streamlink, and keeps a rolling recording on disk. Other sites that streamlink supports are watched with audio detection only.
 - Clips past streams too: paste a YouTube video, Twitch VOD or Kick video link and it scans the whole recording.
 - Finds candidate moments from several signals: chat spikes (Twitch, YouTube and Kick chat), loudness, laughter, screams and cheers in the audio, facial expressions, motion and speech pace. The audio and face models run locally through MediaPipe.
-- Sends each candidate window to Claude, which decides whether it is worth posting, picks the exact start and end, and writes a title, description, tags and short on-screen reaction text.
+- Sends each candidate window to the configured AI provider, which decides whether it is worth posting, picks the exact start and end, and writes a title, description, tags and short on-screen reaction text.
 - Scores each clip on nine dimensions (hook, emotion, surprise, humor, clarity, payoff, talkability, shareability, rewatch) so you can sort by it. The score is a guide, not a prediction of how a clip will perform.
 - Cuts the clip with ffmpeg into a 1080x1920 video, with several layouts, burned-in captions and optional transcript captions through whisper.cpp.
 - Gives you a local review page with a grid view and a swipe feed, in light and dark themes. You can edit titles, reject clips, and post.
@@ -28,16 +28,25 @@ Read this before you post anything.
 - Applies a text watermark at post time, per platform and per account. The master clip is never modified. See [docs/WATERMARKS.md](docs/WATERMARKS.md).
 - Uses niche packs (gaming, gta6, irl, podcast, events, custom) that hold the AI examples, themes, title keywords and hashtags for one kind of clipping. You can write your own. See [docs/NICHES.md](docs/NICHES.md).
 - Runs a daily trend research pass that uses the official YouTube Data API to see what Shorts are doing well in your niche and rewrites an editable playbook that is fed to the AI judge.
-- Stores secrets (Google client, YouTube sign-ins, Instagram tokens, API keys) in the operating system keychain: macOS Keychain or Windows Credential Manager.
+- Stores secrets (Google client, YouTube sign-ins, Instagram tokens and AI API keys) in the operating system keychain: macOS Keychain or Windows Credential Manager. If a keychain is unavailable, it uses the restricted local-file fallback described below.
+- Manages multiple API keys in separate provider pools. You can add, test, activate, reorder and remove keys from Settings > API Keys. Keys are masked in the interface.
+- Rotates through keys for the same provider when a request fails with a retryable authentication, quota, rate-limit or temporary server error. It does not retry every kind of error.
+- Supports optional cross-provider failover. It is off by default. If you enable it in Settings > AI, a failed provider request can be tried with another configured provider. This can send the prompt and frame content to another company and may create separate usage charges.
 - Has copyable links for posted clips.
 
 ## Requirements
 
 - macOS 13 or newer (Apple silicon or Intel), or Windows 10 or 11 on x64. Linux is best effort and not tested as often.
 - Python 3.13 and ffmpeg. The installers add them if they are missing (Homebrew on macOS, winget on Windows).
-- An AI connection, one of:
-  - Claude Code, using your own Claude Code login, or
-  - an Anthropic API key of your own.
+- An AI connection. Supported options are:
+  - Claude Code, using your own Claude Code login.
+  - Anthropic API, using your own API key.
+  - Groq or Gemini AI Studio, using provider API keys.
+  - Ollama, using a local OpenAI-compatible server; a key is not required by default.
+  - OpenCode Go, which exposes free models through its OpenAI-compatible API.
+  - A custom OpenAI-compatible service with its own Base URL.
+
+  You can keep multiple keys for a provider and switch the active provider in Settings. Model availability, vision support, quotas and pricing depend on the provider and model you select.
 - For YouTube posting: your own Google Cloud OAuth client (Desktop app). See [docs/SETUP_YOUTUBE.md](docs/SETUP_YOUTUBE.md).
 - For Instagram posting: your own Meta app and an Instagram professional account. See [docs/SETUP_INSTAGRAM.md](docs/SETUP_INSTAGRAM.md).
 - Optional: whisper.cpp (`whisper-cli`) for transcript captions and podcast mode.
@@ -68,10 +77,14 @@ Windows may show a SmartScreen or Defender warning for the scripts. See Troubles
 
 ## First run walkthrough
 
-1. Add the AI. A "Get set up" card at the top of the review page lists the three first steps (AI, account, stream) and links to each one; it disappears when all three are done. Open Settings > AI and choose one option.
+1. Add the AI. A "Get set up" card at the top of the review page lists the three first steps (AI, account, stream) and links to each one; it disappears when all three are done. Open Settings > API Keys to add and test a key, then open Settings > AI to select the active provider and model.
    - Claude Code: install it with `npm install -g @anthropic-ai/claude-code`, then run `claude` once in a terminal and sign in. The clipper uses that login.
-   - Anthropic API key: paste your own key. Usage is billed per use by Anthropic.
-   More detail is in [docs/SETUP_AI.md](docs/SETUP_AI.md).
+   - Anthropic API: add your key from https://console.anthropic.com/.
+   - Groq or Gemini AI Studio: add the API key from the provider's developer console.
+   - Ollama: run a local OpenAI-compatible server and set its URL in Settings > Active AI.
+   - OpenCode Go: add an OpenCode key if required by your account; only models reported as free are listed.
+   - Custom OpenAI-compatible service: enter its Base URL and add a key if the service requires one.
+   You can add more than one key to a provider. See [docs/SETUP_AI.md](docs/SETUP_AI.md) for provider setup, key rotation and failover details.
 2. Add an account. Open Settings > Accounts. For YouTube, upload your Google OAuth client JSON and sign in. For Instagram, paste your access token. Keep the account in manual mode at first. Guides: [docs/SETUP_YOUTUBE.md](docs/SETUP_YOUTUBE.md) and [docs/SETUP_INSTAGRAM.md](docs/SETUP_INSTAGRAM.md).
 3. Add a stream. Open Settings > Streams, paste a channel link, and pick a niche (or leave it on Auto). To clip a past stream, use Settings > Past streams. You can also pass a link on the command line with `python -m clipper vod <url>`.
 4. Review. Clips appear on the review page as they are made. Watch them, edit the title, reject the ones you do not want. A clip below your minimum score is kept on disk but marked rejected.
@@ -87,7 +100,7 @@ Command line reference: [docs/COMMANDS.md](docs/COMMANDS.md).
 4. Google `invalid_grant` or a login that expires after 7 days. While your OAuth app is in Testing status, Google expires the sign-in after 7 days. Publish the app to Production in the Google Cloud console, then sign in again. See [docs/SETUP_YOUTUBE.md](docs/SETUP_YOUTUBE.md).
 5. Instagram permission errors. Check that the account is a professional account, that the token includes the content publishing permission, and that the account is added as a tester on your Meta app. Generate a new token and use Replace token on the Accounts page. See [docs/SETUP_INSTAGRAM.md](docs/SETUP_INSTAGRAM.md).
 6. Port 8765 is already in use. Another copy of the clipper or another program holds the port. Close the other copy, or start the review page on another port with `python -m clipper review --port 8766`.
-7. Claude usage limits. With Claude Code you share the limits of your own plan. If clips stop getting titles, you may have hit a limit. Wait for it to reset, lower the number of streams, or switch Settings > AI to an Anthropic API key. When the AI fails, the clipper falls back to a plain heuristic range and templated text rather than dropping the clip.
+7. AI provider errors or limits. Check that the active provider and model are correct, then use Test AI in Settings > Active AI. If a key reaches a quota or rate limit, the clipper can try another key in that provider's pool. Cross-provider failover only runs when you enable it in Settings > AI. Provider charges and limits are set by the provider. When AI is unavailable, the clipper falls back to a heuristic range and templated text rather than dropping the clip.
 8. Windows Defender or SmartScreen warns about the scripts. The installer and start scripts are plain text and unsigned, so Windows may warn about them. Open them in a text editor to read them first. If you are comfortable, choose More info and Run anyway. If your policy blocks scripts, run the installer from PowerShell with `-ExecutionPolicy Bypass` as shown above.
 
 More answers are in [docs/FAQ.md](docs/FAQ.md).
@@ -96,7 +109,7 @@ More answers are in [docs/FAQ.md](docs/FAQ.md).
 
 The software is free. These are the costs that come from the services it uses:
 
-- Anthropic usage. Every candidate moment sent to Claude uses tokens, and frame images and transcripts add to that. With Claude Code this counts against your plan's limits. With an API key it is billed per use by Anthropic. Watching many streams for many hours uses more than watching one.
+- AI provider usage. Every candidate sent for AI review uses tokens or provider quota; frame images and transcripts add to the request. Claude Code uses your plan limits, Anthropic API usage is billed by Anthropic, and other providers apply their own pricing and quotas. Ollama runs locally but uses your computer's resources. Watching many streams for many hours uses more than watching one.
 - Your own API quotas. The YouTube Data API has a daily quota per Google Cloud project, and each upload and each trend research run uses part of it. Instagram limits how many posts an account can publish in 24 hours.
 - Your computer. Recording, audio analysis, face reading and rendering use CPU and disk. Old recording segments are pruned automatically after the number of hours set in the config.
 - Optional services you bring yourself, such as a separate YouTube API key for trend research. That key uses the same free quota system.
