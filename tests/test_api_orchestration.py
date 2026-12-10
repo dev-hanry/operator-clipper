@@ -98,6 +98,50 @@ def _fake_groq_runtime(monkeypatch, keys, http_json):
     monkeypatch.setattr(ai, "_http_json", http_json)
 
 
+def test_openai_request_retries_without_temperature_when_model_rejects_it(monkeypatch):
+    """An explicit temperature compatibility error retries once with the same key and payload."""
+    attempted = []
+
+    def fake_http(url, method, body, key, timeout):
+        attempted.append((dict(body), key))
+        if "temperature" in body:
+            raise RuntimeError(
+                'HTTP 400: {"error":{"message":"Unsupported value: temperature does not support 0.3 with this model"}}'
+            )
+        return {"choices": [{"message": {"content": '{"score": 8}'}}]}
+
+    _fake_groq_runtime(monkeypatch, ["FAKE_GROQ_KEY"], fake_http)
+    cfg = SimpleNamespace(ai=SimpleNamespace(frames=True, timeout_seconds=5))
+
+    assert ai._run_openai(cfg, "groq", "test prompt") == {"score": 8}
+    assert len(attempted) == 2
+    first, second = attempted
+    assert first[0]["temperature"] == 0.3
+    assert "temperature" not in second[0]
+    assert first[0]["model"] == second[0]["model"]
+    assert first[0]["messages"] == second[0]["messages"]
+    assert first[1] == second[1] == "FAKE_GROQ_KEY"
+
+
+def test_openai_request_does_not_retry_unrelated_bad_request(monkeypatch):
+    attempted = []
+
+    def fake_http(url, method, body, key, timeout):
+        attempted.append(dict(body))
+        raise RuntimeError("HTTP 400: invalid message content")
+
+    _fake_groq_runtime(monkeypatch, ["FAKE_GROQ_KEY"], fake_http)
+    cfg = SimpleNamespace(ai=SimpleNamespace(frames=True, timeout_seconds=5))
+
+    try:
+        ai._run_openai(cfg, "groq", "test prompt")
+        assert False, "expected the original HTTP 400 error"
+    except RuntimeError as error:
+        assert "invalid message content" in str(error)
+    assert len(attempted) == 1
+    assert attempted[0]["temperature"] == 0.3
+
+
 def test_groq_request_rotates_to_second_fake_key_on_quota_error(monkeypatch):
     """Exercise the real _run_openai path without making a network request."""
     from clipper import api_pool
